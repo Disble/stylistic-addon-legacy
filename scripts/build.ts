@@ -5,7 +5,9 @@ import { parse } from 'acorn'
 import { build } from 'esbuild'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
-const entries: Record<string, string> = {
+// `--module` builds only what ships in the signed module; without it the in-Word test pages are built too.
+const moduleOnly = process.argv.includes('--module')
+const all: Record<string, string> = {
   'dist/taskpane.js': '.build/src/taskpane.js',
   'dist/e2e/e2e.js': '.build/e2e/e2e.js',
   'dist/e2e/space.js': '.build/e2e/space.js',
@@ -13,7 +15,10 @@ const entries: Record<string, string> = {
   'dist/e2e/mode.js': '.build/e2e/mode.js'
 }
 
+const entries = moduleOnly ? { 'dist/taskpane.js': all['dist/taskpane.js'] as string } : all
+
 rmSync('.build', { recursive: true, force: true })
+rmSync('dist', { recursive: true, force: true })
 await $`bunx tsc --noEmit false --outDir .build --rootDir .`
 for (const [outfile, entry] of Object.entries(entries)) {
   mkdirSync(outfile.slice(0, outfile.lastIndexOf('/')), { recursive: true })
@@ -22,10 +27,14 @@ for (const [outfile, entry] of Object.entries(entries)) {
   console.log(`${outfile} is ES5`)
 }
 
-// The page, its styles and the manifest ship next to the bundle. The manifest's version is the package's: x.y.z becomes x.y.z.0.
+// The page, its styles and the manifest ship next to the bundle. The manifest takes the package version as the
+// four numbers Office wants: x.y.z becomes x.y.z.0 and x.y.z-beta.N becomes x.y.z.N (as the main add-in does).
 copyFileSync('src/taskpane.html', 'dist/taskpane.html')
 copyFileSync('src/taskpane.css', 'dist/taskpane.css')
 const version = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
-const manifest = readFileSync('manifest.xml', 'utf8').replace(/<Version>[^<]*<\/Version>/, `<Version>${version}.0</Version>`)
+const parts = /^(\d+\.\d+\.\d+)(?:-beta\.([1-9]\d*))?$/.exec(version)
+if (!parts) throw new Error(`package.json version "${version}" must be x.y.z or x.y.z-beta.N with N >= 1`)
+const manifestVersion = `${parts[1]}.${parts[2] ?? '0'}`
+const manifest = readFileSync('manifest.xml', 'utf8').replace(/<Version>[^<]*<\/Version>/, `<Version>${manifestVersion}</Version>`)
 writeFileSync('dist/manifest.xml', manifest)
-console.log(`dist/manifest.xml is version ${version}.0`)
+console.log(`dist/manifest.xml is version ${manifestVersion}`)
