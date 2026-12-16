@@ -28,9 +28,9 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 
 ## Tasks
 
-- [ ] T1 (S1, S4) Library core: flat OPC package reader and writer, paragraph text as shown, target location. inline.
-- [ ] T2 (S2, S4) Tracked replace, delete, insert and bold or italic on a located target. inline.
-- [ ] T3 (S3, S4) Comment on a target; list and delete comments. inline.
+- [x] T1 (S1, S4) Library core: flat OPC package reader and writer, paragraph text as shown, target location. delegated (context backstop). Commit 1 below; proof L7.
+- [x] T2 (S2, S4) Tracked replace, delete, insert and bold or italic on a located target. delegated with T1. Proof L7.
+- [x] T3 (S3, S4) Comment on a target. delegated with T1. Proof L7. Listing and deleting comments moved to T4.
 - [ ] T4 (S4) List tracked changes; accept or reject one. inline.
 - [ ] T5 (S1, S5) Task pane: hub client over XMLHttpRequest, analyze, poll, mark, results list. inline.
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
@@ -75,3 +75,12 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   (lib/fixtures/control-tracked.body.xml): a suggestion can be found again by tag. `paragraph.text` carries
   U+0005 where a comment reference sits and leaves deleted text out. The body package also holds
   `/word/comments.xml` and the glossary parts (lib/fixtures/body.body.xml, document part only).
+- L7 (2026-12-16, evidence) `e2e/e2e.ts`, built to ES5 by `bun run build` and run in the same Word 2016
+  (Trident): a replacement with a two-line comment over a range holding a bold word, a deletion of the second
+  occurrence of a word, a tracked italic, a comment alone and a missing target. Word's own object model then
+  counted 4 revisions (delete, insert, a formatting change, delete), 2 comments scoped to their targets and 4
+  content controls with their tags; the missing target rejected with `TargetNotFound` and changed nothing;
+  `readParagraphs` afterwards returned the text with the changes applied. 17 unit tests pass. Open: deleting
+  the target `very ` left two spaces, so `search` seems to drop a trailing space from the hit; not yet checked.
+  The VM's unactivated Office shows a modal that blocks `Word.run` until closed, and only receives clicks when
+  Word is the foreground window.

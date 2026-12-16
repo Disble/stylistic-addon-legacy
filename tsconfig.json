@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["office-js"]
   },
-  "include": ["src", "lib"]
+  "include": ["src", "lib", "e2e"]
 }
