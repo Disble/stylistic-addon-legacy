@@ -1,0 +1,277 @@
+// The analysis flow of the pane. Every dependency comes in through `Ports`, so it runs under test with fakes;
+// there is no DOM here. Stages: check the hub, read the document, send it, poll, place the suggestions, mark them.
+import { addressSuggestions } from './domain/address'
+import { buildAnalysisText } from './domain/analysisText'
+import { splitText } from './domain/chunker'
+import { buildStylisticCommentContent } from './domain/comment'
+import { resolveSubtype } from './domain/subtype'
+import type { Suggestion } from './domain/suggestion'
+import type { AnalysisProfileId, Hub, HubAnalysis } from './hub'
+import type { Change, Target } from './word'
+import type { Meta } from '../lib/revise'
+
+export const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío. Escribe algo primero.'
+export const TRACKED_MESSAGE =
+  'El documento tiene activado el control de cambios: acepta o rechaza este cambio desde la pestaña Revisar de Word.'
+const POLL_INTERVAL_MS = 1000
+const AUTHOR = 'Stylistic'
+
+export type Phase = 'idle' | 'checking' | 'not-ready' | 'analyzing' | 'marking' | 'done' | 'error'
+export type ItemStatus = 'pending' | 'marked' | 'failed' | 'accepted' | 'rejected'
+
+export interface Item {
+  suggestion: Suggestion
+  status: ItemStatus
+  /** Why it failed: an addressing reason, `paragraph-changed`, or the name of the error `apply` rejected with. */
+  reason?: string
+  target?: Target
+  tag: string
+}
+
+export interface FlowState {
+  phase: Phase
+  message?: string
+  progress?: { pass: string; section: string }
+  /** Whether Track Changes was on when the changes were marked. */
+  tracked?: boolean
+  items: Item[]
+}
+
+export interface Ports {
+  hub: Hub
+  readDocument(): Promise<{ text: string; indented: boolean }[]>
+  documentId(): Promise<string>
+  documentTitle(): string | undefined
+  isTrackingOn(): Promise<boolean>
+  apply(target: Target, change: Change, meta: Meta, tracked: boolean): Promise<void>
+  resolveChange(tag: string, action: 'accept' | 'reject'): Promise<void>
+  reveal(tag: string, target: Target): Promise<void>
+  wait(ms: number): Promise<void>
+  now(): Date
+  onState(state: FlowState): void
+}
+
+export interface Flow {
+  analyze(genre: AnalysisProfileId): Promise<void>
+  cancel(): Promise<void>
+  resolve(suggestionId: string, action: 'accept' | 'reject'): Promise<void>
+  reveal(suggestionId: string): Promise<void>
+}
+
+/** Whether the pane may accept or reject this item itself. */
+export function canResolve(state: FlowState, item: Item): boolean {
+  return !state.tracked && item.status === 'marked' && item.suggestion.type !== 'comment-only'
+}
+
+function tagOf(suggestion: Suggestion): string {
+  return 'stylistic:' + (suggestion.type === 'comment-only' ? 'comment-only' : 'track-change') + ':' + suggestion.id
+}
+
+function failureMessage(error: unknown): string {
+  const message = error ? (error as Error).message : ''
+  return message || 'Error desconocido'
+}
+
+export function createFlow(ports: Ports): Flow {
+  let state: FlowState = { phase: 'idle', items: [] }
+  let analysisId: string | undefined
+
+  function publish(next: FlowState): void {
+    state = next
+    const items: Item[] = []
+    for (let i = 0; i < state.items.length; i++) {
+      const item = state.items[i] as Item
+      const copy: Item = { suggestion: item.suggestion, status: item.status, tag: item.tag }
+      if (item.reason !== undefined) copy.reason = item.reason
+      if (item.target) copy.target = item.target
+      items.push(copy)
+    }
+    const copy: FlowState = { phase: state.phase, items: items }
+    if (state.message !== undefined) copy.message = state.message
+    if (state.progress) copy.progress = state.progress
+    if (state.tracked !== undefined) copy.tracked = state.tracked
+    ports.onState(copy)
+  }
+
+  function find(suggestionId: string): Item | undefined {
+    for (let i = 0; i < state.items.length; i++) {
+      if ((state.items[i] as Item).suggestion.id === suggestionId) return state.items[i]
+    }
+    return undefined
+  }
+
+  /** Polls until the analysis stops running. */
+  function settle(snapshot: HubAnalysis): Promise<HubAnalysis> {
+    if (snapshot.status !== 'running') return Promise.resolve(snapshot)
+    publish({ phase: 'analyzing', items: [], progress: snapshot.progress || undefined })
+    return ports
+      .wait(POLL_INTERVAL_MS)
+      .then(function () {
+        return ports.hub.poll(snapshot.id)
+      })
+      .then(settle)
+  }
+
+  function mark(paragraphs: string[], analysis: ReturnType<typeof buildAnalysisText>, result: HubAnalysis): Promise<void> {
+    const suggestions: Suggestion[] = []
+    for (let c = 0; c < result.chunks.length; c++) {
+      const chunk = result.chunks[c] as HubAnalysis['chunks'][number]
+      for (let s = 0; s < chunk.suggestions.length; s++) suggestions.push(chunk.suggestions[s] as Suggestion)
+    }
+    const items: Item[] = []
+    const byId: { [id: string]: Item } = {}
+    for (let i = 0; i < suggestions.length; i++) {
+      const suggestion = suggestions[i] as Suggestion
+      const item: Item = { suggestion: suggestion, status: 'pending', tag: tagOf(suggestion) }
+      items.push(item)
+      byId[suggestion.id] = item
+    }
+    const addressed = addressSuggestions(analysis, suggestions)
+    for (let f = 0; f < addressed.failures.length; f++) {
+      const failure = addressed.failures[f] as (typeof addressed.failures)[number]
+      const item = byId[failure.suggestionId] as Item
+      item.status = 'failed'
+      item.reason = failure.reason
+    }
+    const work: { item: Item; paragraph: number; offset: number }[] = []
+    for (let p = 0; p < addressed.placed.length; p++) {
+      const placement = addressed.placed[p] as (typeof addressed.placed)[number]
+      const item = byId[placement.suggestionId] as Item
+      item.target = { paragraph: placement.paragraph, text: placement.targetText, occurrence: placement.occurrence }
+      work.push({ item: item, paragraph: placement.paragraph, offset: placement.offset })
+    }
+    work.sort(function (a, b) {
+      return a.paragraph !== b.paragraph ? a.paragraph - b.paragraph : b.offset - a.offset
+    })
+    state = { phase: 'marking', items: items }
+    publish(state)
+    if (work.length === 0) {
+      publish({ phase: 'done', items: items })
+      return Promise.resolve()
+    }
+
+    return ports.isTrackingOn().then(function (tracked) {
+      state.tracked = tracked
+      publish(state)
+      return ports.readDocument().then(function (now) {
+        let chain: Promise<void> = Promise.resolve()
+        work.forEach(function (entry) {
+          chain = chain.then(function () {
+            const item = entry.item
+            const current = now[entry.paragraph]
+            if (!current || current.text !== paragraphs[entry.paragraph]) {
+              item.status = 'failed'
+              item.reason = 'paragraph-changed'
+              publish(state)
+              return
+            }
+            const subtype = resolveSubtype(item.suggestion)
+            const change: Change = {
+              kind: subtype.kind,
+              comment: buildStylisticCommentContent(item.suggestion.category, item.suggestion.justification),
+              tag: item.tag
+            }
+            if (subtype.kind === 'replace') change.text = subtype.text
+            const meta: Meta = { author: AUTHOR, date: ports.now().toISOString() }
+            return ports.apply(item.target as Target, change, meta, tracked).then(
+              function () {
+                item.status = 'marked'
+                publish(state)
+              },
+              function (error: Error) {
+                item.status = 'failed'
+                item.reason = (error && error.name) || 'Error'
+                publish(state)
+              }
+            )
+          })
+        })
+        return chain.then(function () {
+          state.phase = 'done'
+          publish(state)
+        })
+      })
+    })
+  }
+
+  function run(genre: AnalysisProfileId): Promise<void> {
+    return ports.readDocument().then(function (source) {
+      const analysis = buildAnalysisText(source)
+      const chunks = splitText(analysis.text)
+      if (chunks.length === 0) {
+        publish({ phase: 'error', message: EMPTY_DOCUMENT_MESSAGE, items: [] })
+        return
+      }
+      const paragraphs: string[] = []
+      for (let i = 0; i < source.length; i++) paragraphs.push((source[i] as { text: string }).text)
+      return ports.documentId().then(function (documentId) {
+        const body: { genre: AnalysisProfileId; title?: string; chunks: { id: string; text: string }[] } = { genre: genre, chunks: chunks }
+        const title = ports.documentTitle()
+        if (title !== undefined) body.title = title
+        publish({ phase: 'analyzing', items: [] })
+        return ports.hub
+          .start(documentId, body)
+          .then(function (started) {
+            analysisId = started.id
+            return settle(started)
+          })
+          .then(function (result) {
+            if (result.status === 'canceled') {
+              publish({ phase: 'idle', items: [] })
+              return
+            }
+            if (result.status === 'failed') {
+              let message = 'El análisis falló.'
+              for (let c = result.chunks.length - 1; c >= 0; c--) {
+                const error = (result.chunks[c] as { error?: string }).error
+                if (error) message = error
+              }
+              publish({ phase: 'error', message: message, items: [] })
+              return
+            }
+            return mark(paragraphs, analysis, result)
+          })
+      })
+    })
+  }
+
+  return {
+    analyze: function (genre) {
+      analysisId = undefined
+      publish({ phase: 'checking', items: [] })
+      return ports.hub
+        .status()
+        .then(function (status) {
+          if (!status.ready) {
+            publish({ phase: 'not-ready', message: status.reason, items: [] })
+            return
+          }
+          return run(genre)
+        })
+        .then(undefined, function (error: unknown) {
+          publish({ phase: 'error', message: failureMessage(error), items: [] })
+        })
+    },
+    cancel: function () {
+      if (!analysisId) return Promise.resolve()
+      return ports.hub.cancel(analysisId)
+    },
+    resolve: function (suggestionId, action) {
+      if (state.tracked) return Promise.reject(new Error(TRACKED_MESSAGE))
+      const item = find(suggestionId)
+      if (!item || !canResolve(state, item)) return Promise.reject(new Error('Este cambio ya no se puede aceptar ni rechazar desde el panel.'))
+      return ports.resolveChange(item.tag, action).then(function () {
+        item.status = action === 'accept' ? 'accepted' : 'rejected'
+        publish(state)
+        return ports.hub.feedback(suggestionId, action).then(undefined, function () {
+          // Feedback never undoes a resolved change.
+        })
+      })
+    },
+    reveal: function (suggestionId) {
+      const item = find(suggestionId)
+      if (!item || !item.target) return Promise.resolve()
+      return ports.reveal(item.tag, item.target)
+    }
+  }
+}

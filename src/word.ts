@@ -131,3 +131,134 @@ export function resolveChange(tag: string, action: 'accept' | 'reject'): Promise
     })
   })
 }
+
+// Title and Heading styles are not indented text. WordApi 1.1 has only the style's name (the built-in id is 1.3),
+// and Word gives it in the interface language, so the English and Spanish names are both read.
+const HEADING_STYLE = /^(title|heading\s*\d+|t[ií]tulo(\s*\d+)?)$/i
+
+/** The body's paragraphs in order, with whether the analysis text marks them as indented. */
+export function readDocument(): Promise<{ text: string; indented: boolean }[]> {
+  return Word.run(function (context) {
+    const body = context.document.body
+    const ooxml = body.getOoxml()
+    const all = body.paragraphs
+    context.load(all, 'firstLineIndent,leftIndent,style')
+    return context.sync().then(function () {
+      const found = paragraphs(ooxml.value)
+      if (found.length !== all.items.length) {
+        throw new Error('El documento tiene contenido que esta versión no puede ubicar con seguridad (' + found.length + ' párrafos leídos, ' + all.items.length + ' en Word).')
+      }
+      const result: { text: string; indented: boolean }[] = []
+      for (let i = 0; i < found.length; i++) {
+        const item = all.items[i] as Word.Paragraph
+        const indented = (item.firstLineIndent > 0 || item.leftIndent > 0) && !HEADING_STYLE.test(item.style || '')
+        result.push({ text: (found[i] as { text: string }).text, indented: indented })
+      }
+      return result
+    })
+  })
+}
+
+const DOCUMENT_UUID_KEY = 'stylistic.document.uuid.v1'
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function hex(byte: number): string {
+  return (byte < 16 ? '0' : '') + byte.toString(16)
+}
+
+/** A random lower-case v4 UUID; Internet Explorer 11 has `msCrypto.getRandomValues`, not `randomUUID`. */
+function newUuid(): string {
+  const w = window as unknown as { crypto?: Crypto; msCrypto?: Crypto }
+  const source = w.crypto || w.msCrypto
+  if (!source || typeof source.getRandomValues !== 'function') {
+    throw new Error('No hay una API criptográfica disponible para generar documentUuid.')
+  }
+  const bytes = source.getRandomValues(new Uint8Array(16))
+  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40
+  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80
+  const parts: string[] = []
+  for (let i = 0; i < 16; i++) parts.push(hex(bytes[i] as number))
+  return parts.slice(0, 4).join('') + '-' + parts.slice(4, 6).join('') + '-' + parts.slice(6, 8).join('') + '-' + parts.slice(8, 10).join('') + '-' + parts.slice(10, 16).join('')
+}
+
+/** The document's stable id: the Office setting when it is a UUID, else a new one saved before it is returned. */
+export function documentId(): Promise<string> {
+  return new Promise<string>(function (resolve, reject) {
+    const settings = Office.context.document.settings
+    if (!settings) {
+      reject(new Error('Tu versión de Office no soporta la identidad persistida de documento para Stylistic.'))
+      return
+    }
+    const saved = settings.get(DOCUMENT_UUID_KEY)
+    const trimmed = typeof saved === 'string' ? saved.replace(/^\s+|\s+$/g, '') : ''
+    if (UUID_PATTERN.test(trimmed)) {
+      resolve(trimmed)
+      return
+    }
+    let id: string
+    try {
+      id = newUuid()
+    } catch (error) {
+      reject(error)
+      return
+    }
+    settings.set(DOCUMENT_UUID_KEY, id)
+    settings.saveAsync(function (result) {
+      if (result.status === Office.AsyncResultStatus.Succeeded) resolve(id)
+      else reject(new Error((result.error && result.error.message) || 'No se pudo persistir el documentUuid en la configuración del documento.'))
+    })
+  })
+}
+
+const WORD_EXTENSION = /\.(docx|docm|doc|dotx|dotm|dot|rtf|odt)$/i
+const URL_WITH_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i
+
+/** The file name without its Word extension; undefined for a document that was never saved. */
+export function documentTitle(): string | undefined {
+  const location = Office.context.document.url
+  if (!location) return undefined
+  const isUrl = URL_WITH_SCHEME.test(location)
+  const path = isUrl ? (location.split(/[?#]/)[0] as string) : location
+  let name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+  if (isUrl) {
+    try {
+      name = decodeURIComponent(name)
+    } catch (error) {
+      return undefined
+    }
+  }
+  if (!WORD_EXTENSION.test(name)) return undefined
+  const title = name.replace(WORD_EXTENSION, '').replace(/^\s+|\s+$/g, '')
+  return title.length > 0 ? title : undefined
+}
+
+/** Selects the change: its content control when it has one, else the target's hit. Does nothing when neither exists. */
+export function reveal(tag: string, target: Target): Promise<void> {
+  return Word.run(function (context) {
+    const controls = context.document.contentControls
+    context.load(controls, 'items/tag')
+    return context.sync().then(function () {
+      for (let i = 0; i < controls.items.length; i++) {
+        const control = controls.items[i] as Word.ContentControl
+        if (control.tag === tag) {
+          control.select()
+          return context.sync()
+        }
+      }
+      const all = context.document.body.paragraphs
+      context.load(all, 'items')
+      return context.sync().then(function () {
+        const paragraph = all.items[target.paragraph]
+        if (!paragraph) return
+        const hits = paragraph.search(target.text, { matchCase: true })
+        context.load(hits, 'items')
+        return context.sync().then(function () {
+          const range = hits.items[target.occurrence]
+          if (!range) return
+          range.select()
+          return context.sync()
+        })
+      })
+    })
+  })
+}

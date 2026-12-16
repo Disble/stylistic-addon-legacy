@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "bun scripts/build.ts",
+    "build:module": "bun scripts/build.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

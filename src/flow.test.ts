@@ -1,0 +1,317 @@
+import { describe, expect, it } from 'vitest'
+import { createFlow } from './flow'
+import type { FlowState, Ports } from './flow'
+import type { HubAnalysis, HubChunk, HubSuggestion } from './hub'
+import { TargetNotFound } from './word'
+
+const PARAGRAPHS = ['El perro corre rápido y muy rápido.', 'Segunda frase.']
+
+function suggestion(id: string, context: string, anchor: string, suggestedText?: string): HubSuggestion {
+  const base: HubSuggestion = {
+    id: id,
+    context: context,
+    anchor: anchor,
+    justification: 'Porque sí',
+    category: 'estilo',
+    severity: 'low',
+    type: suggestedText === undefined ? 'comment-only' : 'track-change'
+  }
+  if (suggestedText !== undefined) base.suggestedText = suggestedText
+  return base
+}
+
+function analysis(status: HubAnalysis['status'], chunks: HubChunk[], progress: HubAnalysis['progress'] = null): HubAnalysis {
+  return { id: 'a1', documentId: 'd', status: status, chunks: chunks, progress: progress, profile: 'pending' }
+}
+
+function done(suggestions: HubSuggestion[]): HubAnalysis {
+  return analysis('completed', [{ id: '0', status: 'completed', suggestions: suggestions, dropped: 0 }])
+}
+
+const TWO = [
+  suggestion('s1', 'El perro corre rápido', 'perro', 'gato'),
+  suggestion('s2', 'y muy rápido.', 'rápido', 'veloz')
+]
+
+interface Setup {
+  ports: Ports
+  states: FlowState[]
+  calls: string[]
+  applied: { target: unknown; change: unknown; meta: unknown; tracked: boolean }[]
+  waits: number[]
+}
+
+function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), docs: string[][] = [PARAGRAPHS]): Setup {
+  const states: FlowState[] = []
+  const calls: string[] = []
+  const applied: Setup['applied'] = []
+  const waits: number[] = []
+  let reads = 0
+  const ports: Ports = {
+    hub: {
+      status: function () {
+        calls.push('status')
+        return Promise.resolve({ ready: true, version: '1.3.0' })
+      },
+      start: function () {
+        calls.push('start')
+        return Promise.resolve(result)
+      },
+      poll: function () {
+        calls.push('poll')
+        return Promise.resolve(result)
+      },
+      cancel: function () {
+        calls.push('cancel')
+        return Promise.resolve()
+      },
+      feedback: function (id, action) {
+        calls.push('feedback ' + id + ' ' + action)
+        return Promise.resolve()
+      }
+    },
+    readDocument: function () {
+      const texts = docs[Math.min(reads, docs.length - 1)] as string[]
+      reads++
+      return Promise.resolve(texts.map(function (text) { return { text: text, indented: false } }))
+    },
+    documentId: function () {
+      return Promise.resolve('11111111-1111-4111-8111-111111111111')
+    },
+    documentTitle: function () {
+      return 'Libro'
+    },
+    isTrackingOn: function () {
+      calls.push('isTrackingOn')
+      return Promise.resolve(false)
+    },
+    apply: function (target, change, meta, tracked) {
+      applied.push({ target: target, change: change, meta: meta, tracked: tracked })
+      return Promise.resolve()
+    },
+    resolveChange: function (tag, action) {
+      calls.push('resolveChange ' + tag + ' ' + action)
+      return Promise.resolve()
+    },
+    reveal: function (tag) {
+      calls.push('reveal ' + tag)
+      return Promise.resolve()
+    },
+    wait: function (ms) {
+      waits.push(ms)
+      return Promise.resolve()
+    },
+    now: function () {
+      return new Date('2026-12-16T12:00:00Z')
+    },
+    onState: function (state) {
+      states.push(state)
+    }
+  }
+  for (const key in overrides) (ports as unknown as Record<string, unknown>)[key] = (overrides as Record<string, unknown>)[key]
+  return { ports: ports, states: states, calls: calls, applied: applied, waits: waits }
+}
+
+function last(s: Setup): FlowState {
+  return s.states[s.states.length - 1] as FlowState
+}
+
+describe('analysis flow', () => {
+  it('stops with the hub reason when the hub is not ready', () => {
+    const s = setup({
+      hub: {
+        status: function () { return Promise.resolve({ ready: false, reason: 'Sin modelo' }) },
+        start: function () { throw new Error('no') },
+        poll: function () { throw new Error('no') },
+        cancel: function () { throw new Error('no') },
+        feedback: function () { throw new Error('no') }
+      }
+    })
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('not-ready')
+      expect(last(s).message).toBe('Sin modelo')
+      expect(s.applied.length).toBe(0)
+    })
+  })
+
+  it('sends nothing for a blank document', () => {
+    const s = setup({}, done(TWO), [['  ', '']])
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('error')
+      expect(last(s).message).toBe('El documento está vacío. Escribe algo primero.')
+      expect(s.calls.indexOf('start')).toBe(-1)
+    })
+  })
+
+  it('applies two suggestions of one paragraph last offset first and ends marked', () => {
+    const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }], { pass: 'correction', section: 'writing' })
+    let polls = 0
+    const s = setup({}, done(TWO))
+    s.ports.hub.start = function () { s.calls.push('start'); return Promise.resolve(running) }
+    s.ports.hub.poll = function () { polls++; return Promise.resolve(done(TWO)) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(polls).toBe(1)
+      expect(s.waits).toEqual([1000])
+      expect(s.states.some(function (x) { return x.phase === 'analyzing' && !!x.progress && x.progress.section === 'writing' })).toBe(true)
+      expect(s.states.some(function (x) { return x.phase === 'marking' })).toBe(true)
+      expect(s.applied.length).toBe(2)
+      const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00.000Z' }
+      expect(s.applied[0]).toEqual({
+        target: { paragraph: 0, text: 'rápido', occurrence: 1 },
+        change: { kind: 'replace', text: 'veloz', comment: '[estilo]\nPorque sí', tag: 'stylistic:track-change:s2' },
+        meta: meta,
+        tracked: false
+      })
+      expect(s.applied[1]?.target).toEqual({ paragraph: 0, text: 'perro', occurrence: 0 })
+      expect(s.applied[1]?.change).toEqual({ kind: 'replace', text: 'gato', comment: '[estilo]\nPorque sí', tag: 'stylistic:track-change:s1' })
+      const end = last(s)
+      expect(end.phase).toBe('done')
+      expect(end.tracked).toBe(false)
+      expect(end.items.map(function (i) { return i.suggestion.id + ':' + i.status })).toEqual(['s1:marked', 's2:marked'])
+      expect(s.calls.filter(function (c) { return c === 'isTrackingOn' }).length).toBe(1)
+    })
+  })
+
+  it('writes a comment-only suggestion as a comment under its own tag', () => {
+    const s = setup({}, done([suggestion('c1', 'Segunda frase.', 'Segunda')]))
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.applied[0]?.change).toEqual({ kind: 'comment', comment: '[estilo]\nPorque sí', tag: 'stylistic:comment-only:c1' })
+      expect(s.applied[0]?.target).toEqual({ paragraph: 1, text: 'Segunda', occurrence: 0 })
+    })
+  })
+
+  it('fails only the suggestion that cannot be placed', () => {
+    const s = setup({}, done([suggestion('s1', 'no está', 'no', 'x'), TWO[1] as HubSuggestion]))
+    return createFlow(s.ports).analyze('general').then(function () {
+      const items = last(s).items
+      expect(items[0]?.status).toBe('failed')
+      expect(items[0]?.reason).toBe('not-found')
+      expect(items[1]?.status).toBe('marked')
+      expect(s.applied.length).toBe(1)
+    })
+  })
+
+  it('fails only the item whose apply rejects, with the error name, and goes on', () => {
+    const s = setup()
+    let n = 0
+    s.ports.apply = function () {
+      n++
+      return n === 1 ? Promise.reject(new TargetNotFound('gone')) : Promise.resolve()
+    }
+    return createFlow(s.ports).analyze('general').then(function () {
+      const items = last(s).items
+      expect(items[1]?.status).toBe('failed')
+      expect(items[1]?.reason).toBe('TargetNotFound')
+      expect(items[0]?.status).toBe('marked')
+      expect(last(s).phase).toBe('done')
+    })
+  })
+
+  it('refuses a paragraph that changed during the analysis', () => {
+    const s = setup({}, done(TWO), [PARAGRAPHS, ['El perro corre lento.', 'Segunda frase.']])
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.applied.length).toBe(0)
+      expect(last(s).items.map(function (i) { return i.status + ':' + i.reason })).toEqual(['failed:paragraph-changed', 'failed:paragraph-changed'])
+    })
+  })
+
+  it('passes tracked to apply and refuses to resolve from the pane', () => {
+    const s = setup({
+      isTrackingOn: function () { return Promise.resolve(true) }
+    })
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      expect(s.applied[0]?.tracked).toBe(true)
+      expect(last(s).tracked).toBe(true)
+      return flow.resolve('s1', 'accept').then(
+        function () { throw new Error('should reject') },
+        function (error: Error) {
+          expect(error.message).toMatch(/Revisar/)
+          expect(s.calls.some(function (c) { return c.indexOf('resolveChange') === 0 })).toBe(false)
+        }
+      )
+    })
+  })
+
+  it('accepts a change, then sends feedback, and keeps the status when feedback fails', () => {
+    const s = setup()
+    s.ports.hub.feedback = function (id, action) {
+      s.calls.push('feedback ' + id + ' ' + action)
+      return Promise.reject(new Error('offline'))
+    }
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.resolve('s1', 'accept')
+    }).then(function () {
+      const calls = s.calls.filter(function (c) { return c.indexOf('resolveChange') === 0 || c.indexOf('feedback') === 0 })
+      expect(calls).toEqual(['resolveChange stylistic:track-change:s1 accept', 'feedback s1 accept'])
+      expect(last(s).items[0]?.status).toBe('accepted')
+    })
+  })
+
+  it('rejects a change and marks it rejected', () => {
+    const s = setup()
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.resolve('s2', 'reject')
+    }).then(function () {
+      expect(last(s).items[1]?.status).toBe('rejected')
+      expect(s.calls).toContain('feedback s2 reject')
+    })
+  })
+
+  it('does not resolve a comment-only item', () => {
+    const s = setup({}, done([suggestion('c1', 'Segunda frase.', 'Segunda')]))
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.resolve('c1', 'accept').then(
+        function () { throw new Error('should reject') },
+        function () { expect(s.calls.some(function (c) { return c.indexOf('resolveChange') === 0 })).toBe(false) }
+      )
+    })
+  })
+
+  it('reveals through the word port with the item tag and target', () => {
+    const s = setup()
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.reveal('s1')
+    }).then(function () {
+      expect(s.calls).toContain('reveal stylistic:track-change:s1')
+    })
+  })
+
+  it('shows the first chunk error when the analysis failed', () => {
+    const failed = analysis('failed', [{ id: '0', status: 'failed', suggestions: [], dropped: 0, error: 'boom' }])
+    const s = setup({}, failed)
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('error')
+      expect(last(s).message).toBe('boom')
+    })
+  })
+
+  it('cancels the running analysis through the hub and goes back to idle', () => {
+    const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }])
+    const canceled = analysis('canceled', [])
+    const s = setup({}, running)
+    let flow: ReturnType<typeof createFlow>
+    let canceledNow = false
+    s.ports.hub.cancel = function (id) {
+      s.calls.push('cancel ' + id)
+      canceledNow = true
+      return Promise.resolve()
+    }
+    s.ports.hub.poll = function () {
+      return Promise.resolve(canceledNow ? canceled : running)
+    }
+    s.ports.wait = function () {
+      if (!canceledNow) void flow.cancel()
+      return Promise.resolve()
+    }
+    flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      expect(s.calls).toContain('cancel a1')
+      expect(last(s).phase).toBe('idle')
+    })
+  })
+})

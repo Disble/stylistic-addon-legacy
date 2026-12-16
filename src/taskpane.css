@@ -1,0 +1,29 @@
+/* Internet Explorer 11: no variables, no grid, no gap. */
+html, body { margin: 0; padding: 0; }
+body { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; color: #1f2328; background: #fff; }
+#app { padding: 16px; }
+h1 { font-size: 18px; margin: 0 0 12px 0; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.field select { width: 100%; padding: 6px; font-size: 14px; }
+.button { display: block; width: 100%; padding: 8px 12px; border: 1px solid #0f6cbd; background: #0f6cbd; color: #fff; font-size: 14px; cursor: pointer; }
+.button.secondary { background: #fff; color: #0f6cbd; }
+.button.small { display: inline-block; width: auto; padding: 4px 10px; margin: 8px 8px 0 0; font-size: 13px; }
+.notice { padding: 10px 12px; margin-bottom: 12px; border-left: 4px solid #0f6cbd; background: #eef5fc; }
+.notice.warn { border-left-color: #c50f1f; background: #fdf3f4; }
+.headline { font-size: 16px; font-weight: 600; margin: 0 0 4px 0; }
+.detail { margin: 0 0 12px 0; color: #4b5563; }
+.hint { margin: 8px 0 0 0; font-size: 12px; color: #4b5563; }
+.summary { font-weight: 600; margin: 0 0 4px 0; }
+.card { border: 1px solid #d0d7de; border-left: 4px solid #8b949e; padding: 8px 10px; margin: 8px 0; cursor: pointer; }
+.card.marked { border-left-color: #0f6cbd; }
+.card.accepted { border-left-color: #107c10; }
+.card.rejected { border-left-color: #8b949e; }
+.card.failed { border-left-color: #c50f1f; background: #fdf3f4; }
+.meta { overflow: hidden; margin-bottom: 4px; }
+.category { float: left; padding: 1px 8px; background: #eef1f4; font-size: 12px; text-transform: capitalize; }
+.severity { float: right; font-size: 12px; color: #4b5563; }
+.justification { margin: 4px 0; }
+.anchor { text-decoration: line-through; color: #8a1c1c; }
+.suggested { color: #0b5d0b; font-weight: 600; }
+.status { margin-top: 4px; font-size: 12px; color: #4b5563; }
