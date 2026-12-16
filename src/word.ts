@@ -2,7 +2,7 @@
 // getOoxml, insertOoxml and content controls. Everything else is done on the XML by lib/.
 import { paragraphs } from '../lib/read'
 import { resolve } from '../lib/resolve'
-import { commentOn, formatTracked, replaceTracked } from '../lib/revise'
+import { commentAt, commentOn, formatTracked, replaceTracked } from '../lib/revise'
 import type { Meta } from '../lib/revise'
 
 /** Where a change goes: the n-th occurrence (from 0) of `text` in the paragraph at `paragraph`. */
@@ -48,8 +48,40 @@ function rewrite(ooxml: string, change: Change, meta: Meta): string {
   return formatTracked(ooxml, change.kind, meta, change.comment)
 }
 
-/** Marks one change in the document. Rejects with TargetNotFound or UnsupportedContent and changes nothing. */
-export function apply(target: Target, change: Change, meta: Meta): Promise<void> {
+/**
+ * Whether Track Changes is on. WordApi 1.1 cannot read the mode and the body package does not carry it, so one
+ * character is written at the end, looked at, and taken out; Word leaves no revision behind in either mode.
+ */
+export function isTrackingOn(): Promise<boolean> {
+  return Word.run(function (context) {
+    const mark = context.document.body.insertText('\u200B', 'End')
+    const ooxml = mark.getOoxml()
+    return context.sync().then(function () {
+      const tracked = ooxml.value.indexOf('<w:ins ') >= 0
+      mark.insertText('', 'Replace')
+      return context.sync().then(function () {
+        return tracked
+      })
+    })
+  })
+}
+
+// With Track Changes on, Word tracks a package we insert as the user's own edit on top of the revisions in
+// it. So there the edit is a plain one and Word does the tracking, under the user's name. A comment can then
+// only sit at a point: re-inserting the commented text would be tracked as a replacement.
+function byWord(range: Word.Range, change: Change, meta: Meta): void {
+  let marked = range
+  if (change.kind === 'replace') marked = range.insertText(change.text || '', 'Replace')
+  if (change.kind === 'bold') range.font.bold = true
+  if (change.kind === 'italic') range.font.italic = true
+  if (change.comment) marked.insertOoxml(commentAt(change.comment, meta), 'End')
+}
+
+/**
+ * Marks one change in the document. `tracked` is what isTrackingOn answered for this document. Rejects with
+ * TargetNotFound or UnsupportedContent and changes nothing.
+ */
+export function apply(target: Target, change: Change, meta: Meta, tracked: boolean): Promise<void> {
   return Word.run(function (context) {
     const all = context.document.body.paragraphs
     context.load(all, 'items')
@@ -61,6 +93,10 @@ export function apply(target: Target, change: Change, meta: Meta): Promise<void>
       return context.sync().then(function () {
         const range = hits.items[target.occurrence]
         if (!range) throw new TargetNotFound('Found ' + hits.items.length + ' of "' + target.text + '"')
+        if (tracked) {
+          byWord(range, change, meta)
+          return context.sync()
+        }
         const ooxml = range.getOoxml()
         return context.sync().then(function () {
           range.insertOoxml(rewrite(ooxml.value, change, { author: meta.author, date: meta.date, tag: change.tag }), 'Replace')

@@ -235,3 +235,11 @@ export function commentOn(rangeOoxml: string, comment: string, meta: Meta): stri
   }
   return wrapComment(content, comment, meta)
 }
+
+/**
+ * A comment anchored to a point, with no text inside its range. For a document with Track Changes on, where
+ * re-inserting the commented text would itself be tracked as a replacement.
+ */
+export function commentAt(comment: string, meta: Meta): string {
+  return wrapComment('', comment, { author: meta.author, date: meta.date })
+}

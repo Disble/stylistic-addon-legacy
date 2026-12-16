@@ -51,22 +51,22 @@ Office.initialize = function () {
     .then(report('A plain range, trailing space'))
     // B: the library's way, target with a leading space
     .then(function () {
-      return apply({ paragraph: 0, text: ' very', occurrence: 1 }, { kind: 'replace', text: '', tag: 'b' }, meta).then(undefined, function (e: Error) { log('B FAIL ' + e.message) })
+      return apply({ paragraph: 0, text: ' very', occurrence: 1 }, { kind: 'replace', text: '', tag: 'b' }, meta, false).then(undefined, function (e: Error) { log('B FAIL ' + e.message) })
     })
     .then(report('B control, leading space'))
     // C: the library's way, target without spaces
     .then(function () {
-      return apply({ paragraph: 0, text: 'very', occurrence: 2 }, { kind: 'replace', text: '', tag: 'c' }, meta).then(undefined, function (e: Error) { log('C FAIL ' + e.message) })
+      return apply({ paragraph: 0, text: 'very', occurrence: 2 }, { kind: 'replace', text: '', tag: 'c' }, meta, false).then(undefined, function (e: Error) { log('C FAIL ' + e.message) })
     })
     .then(report('C control, no space'))
     // D: the library's way, trailing space, replaced by a word with a trailing space
     .then(function () {
-      return apply({ paragraph: 0, text: 'very ', occurrence: 0 }, { kind: 'replace', text: 'quite ', tag: 'd' }, meta).then(undefined, function (e: Error) { log('D FAIL ' + e.message) })
+      return apply({ paragraph: 0, text: 'very ', occurrence: 0 }, { kind: 'replace', text: 'quite ', tag: 'd' }, meta, false).then(undefined, function (e: Error) { log('D FAIL ' + e.message) })
     })
     .then(report('D control, trailing space, replaced'))
     // E: the library's way, trailing space, deleted (the case that showed the extra space)
     .then(function () {
-      return apply({ paragraph: 0, text: 'very ', occurrence: 0 }, { kind: 'replace', text: '', tag: 'e' }, meta).then(undefined, function (e: Error) { log('E FAIL ' + e.message) })
+      return apply({ paragraph: 0, text: 'very ', occurrence: 0 }, { kind: 'replace', text: '', tag: 'e' }, meta, false).then(undefined, function (e: Error) { log('E FAIL ' + e.message) })
     })
     .then(report('E control, trailing space'))
     .then(function () {

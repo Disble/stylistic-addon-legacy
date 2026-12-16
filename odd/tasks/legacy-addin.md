@@ -32,7 +32,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [x] T2 (S2, S4) Tracked replace, delete, insert and bold or italic on a located target. delegated with T1. Proof L7.
 - [x] T3 (S3, S4) Comment on a target. delegated with T1. Proof L7. Listing and deleting comments moved to T4.
 - [x] T4 (S4) List tracked changes; accept or reject one. delegated (context backstop). Proof L9 (c), Track Changes off only.
-- [ ] T4b (S2, S3) Track Changes ON: mark through Word itself (insertText, font), found by L9 (d). inline.
+- [x] T4b (S2, S3) Track Changes ON: mark through Word itself (insertText, font), found by L9 (d). inline. Proof L10.
 - [ ] T4c (S2) Targets inside a tracked insertion, found by L9 (e). inline.
 - [ ] T5 (S1, S5) Task pane: hub client over XMLHttpRequest, analyze, poll, mark, results list. inline.
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
@@ -129,3 +129,15 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   our revisions: 4 changes gave 9 revisions by the Windows user and a wrong text. So the OOXML way is only for
   Track Changes off; WordApi 1.1 cannot read or set the mode, but the body package carries
   `/word/settings.xml`. (e) Text that is itself a tracked insertion is refused with `UnsupportedContent`.
+- L10 (2026-12-16, evidence and decision) Track Changes ON, same Word. The body package's settings part does
+  not carry `w:trackRevisions` (false while Word reported `TrackRevisions` true), so the mode is read by a
+  probe: insert U+200B at the end, see whether Word wrote it inside `w:ins`, take it out (`isTrackingOn`);
+  true and false on the two documents, no revision left in either. In that mode `apply` edits plainly and
+  Word tracks (`byWord`): `insertText` for a replacement or deletion, `font` for bold and italic, and the
+  comment as a point comment after the change (`commentAt`), since a comment spanning the text can only be
+  written by re-inserting it. Hidden content controls there each added an empty tracked insertion (8
+  revisions for 4 changes), so none are written in that mode: the full run then left exactly 4 revisions by
+  the Windows user, 2 comments and the right text. Consequences: with Track Changes on, changes are the
+  user's own in Word, cannot be found again by tag, and are accepted or rejected in Word's Review tab only.
+  With it off the same run left 4 revisions by Stylistic and, after one accept and two rejects, 0 revisions
+  and the original text back, spaces included.

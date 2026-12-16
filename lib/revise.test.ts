@@ -3,7 +3,7 @@ import { fixture, wrapBody } from './fixtures/wrap'
 import { bodyOf, W } from './package'
 import { paragraphs } from './read'
 import { serialize } from './xml'
-import { commentOn, formatTracked, replaceTracked, UnsupportedContent } from './revise'
+import { commentAt, commentOn, formatTracked, replaceTracked, UnsupportedContent } from './revise'
 
 const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z' }
 const A = 'w:author="Stylistic" w:date="2026-12-16T12:00:00Z"'
@@ -132,5 +132,17 @@ describe('a tag in the meta', () => {
   it('leaves the change unwrapped without a tag', () => {
     const result = replaceTracked(wrapBody(fixture('range-bold')), 'x', { author: 'S', date: 'd' })
     expect(bodyOf(result).getElementsByTagNameNS(W, 'sdt').length).toBe(0)
+  })
+})
+
+describe('commentAt', () => {
+  it('is a comment anchored to a point: marks with nothing between them, and the comments part', () => {
+    const result = commentAt('[style]\nWhy.', { author: 'Stylistic', date: '2026-12-16T12:00:00Z', tag: 'ignored' })
+    const paragraph = bodyOf(result).getElementsByTagNameNS(W, 'p')[0] as Element
+    expect(serialize(paragraph)).toBe(
+      '<w:p><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:p>'
+    )
+    expect(result).toContain('/word/comments.xml')
+    expect(result).toContain('<w:t xml:space="preserve">Why.</w:t>')
   })
 })

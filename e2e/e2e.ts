@@ -1,6 +1,6 @@
 // Runs the library inside a real Word and posts what happened to the page's own server (`POST log`).
 import 'promise-polyfill/src/polyfill'
-import { apply, readParagraphs, resolveChange } from '../src/word'
+import { apply, isTrackingOn, readParagraphs, resolveChange } from '../src/word'
 
 function log(line: string): void {
   const out = document.getElementById('out')
@@ -24,6 +24,7 @@ function step(name: string, run: () => Promise<unknown>): () => Promise<void> {
     )
   }
 }
+let tracked = false
 const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z' }
 const seed = step('seed', function () {
   return Word.run(function (context) {
@@ -51,21 +52,27 @@ function seedIfEmpty(): Promise<void> {
 }
 Office.initialize = function () {
   seedIfEmpty()
+    .then(step('track changes on', function () {
+      return isTrackingOn().then(function (on) {
+        tracked = on
+        return on
+      })
+    }))
     .then(step('read', readParagraphs))
     .then(step('replace', function () {
-      return apply({ paragraph: 0, text: 'quick brown fox', occurrence: 0 }, { kind: 'replace', text: 'swift <red> wolf', comment: '[style]\nA livelier animal.', tag: 'stylistic:track-change:a1' }, meta)
+      return apply({ paragraph: 0, text: 'quick brown fox', occurrence: 0 }, { kind: 'replace', text: 'swift <red> wolf', comment: '[style]\nA livelier animal.', tag: 'stylistic:track-change:a1' }, meta, tracked)
     }))
     .then(step('delete second very', function () {
-      return apply({ paragraph: 1, text: 'very ', occurrence: 1 }, { kind: 'replace', text: '', tag: 'stylistic:track-change:a2' }, meta)
+      return apply({ paragraph: 1, text: 'very ', occurrence: 1 }, { kind: 'replace', text: '', tag: 'stylistic:track-change:a2' }, meta, tracked)
     }))
     .then(step('italic', function () {
-      return apply({ paragraph: 1, text: 'unique', occurrence: 0 }, { kind: 'italic', tag: 'stylistic:track-change:a3' }, meta)
+      return apply({ paragraph: 1, text: 'unique', occurrence: 0 }, { kind: 'italic', tag: 'stylistic:track-change:a3' }, meta, tracked)
     }))
     .then(step('comment only', function () {
-      return apply({ paragraph: 1, text: 'strange', occurrence: 0 }, { kind: 'comment', comment: 'Just a note.', tag: 'stylistic:comment-only:a4' }, meta)
+      return apply({ paragraph: 1, text: 'strange', occurrence: 0 }, { kind: 'comment', comment: 'Just a note.', tag: 'stylistic:comment-only:a4' }, meta, tracked)
     }))
     .then(step('missing target', function () {
-      return apply({ paragraph: 1, text: 'absent', occurrence: 0 }, { kind: 'replace', text: 'x', tag: 't' }, meta)
+      return apply({ paragraph: 1, text: 'absent', occurrence: 0 }, { kind: 'replace', text: 'x', tag: 't' }, meta, tracked)
     }))
     .then(step('read again', readParagraphs))
     .then(step('second paragraph as XML', function () {
