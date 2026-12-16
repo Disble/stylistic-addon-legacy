@@ -4,6 +4,7 @@ import { addressSuggestions } from './domain/address'
 import { buildAnalysisText } from './domain/analysisText'
 import { splitText } from './domain/chunker'
 import { buildStylisticCommentContent } from './domain/comment'
+import { describeApplyError, PARAGRAPH_CHANGED_MESSAGE } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import type { Suggestion } from './domain/suggestion'
 import type { AnalysisProfileId, Hub, HubAnalysis } from './hub'
@@ -22,8 +23,12 @@ export type ItemStatus = 'pending' | 'marked' | 'failed' | 'accepted' | 'rejecte
 export interface Item {
   suggestion: Suggestion
   status: ItemStatus
-  /** Why it failed: an addressing reason, `paragraph-changed`, or the name of the error `apply` rejected with. */
+  /** Why it failed: an addressing reason, `paragraph-changed`, or what `apply` rejected with (see domain/failure). */
   reason?: string
+  /** The failure's own message, shown when the reason has no fixed text. */
+  message?: string
+  /** Whether a not-found was a missing context or a missing anchor. */
+  stage?: 'context' | 'anchor'
   target?: Target
   tag: string
 }
@@ -83,6 +88,8 @@ export function createFlow(ports: Ports): Flow {
       const item = state.items[i] as Item
       const copy: Item = { suggestion: item.suggestion, status: item.status, tag: item.tag }
       if (item.reason !== undefined) copy.reason = item.reason
+      if (item.message !== undefined) copy.message = item.message
+      if (item.stage !== undefined) copy.stage = item.stage
       if (item.target) copy.target = item.target
       items.push(copy)
     }
@@ -132,6 +139,8 @@ export function createFlow(ports: Ports): Flow {
       const item = byId[failure.suggestionId] as Item
       item.status = 'failed'
       item.reason = failure.reason
+      item.message = failure.message
+      if (failure.stage) item.stage = failure.stage
     }
     const work: { item: Item; paragraph: number; offset: number }[] = []
     for (let p = 0; p < addressed.placed.length; p++) {
@@ -167,6 +176,7 @@ export function createFlow(ports: Ports): Flow {
             if (!current || current.text !== paragraphs[entry.paragraph]) {
               item.status = 'failed'
               item.reason = 'paragraph-changed'
+              item.message = PARAGRAPH_CHANGED_MESSAGE
               publish(state)
               return
             }
@@ -185,7 +195,9 @@ export function createFlow(ports: Ports): Flow {
               },
               function (error: Error) {
                 item.status = 'failed'
-                item.reason = (error && error.name) || 'Error'
+                const described = describeApplyError(error)
+                item.reason = described.reason
+                item.message = described.message
                 publish(state)
               }
             )

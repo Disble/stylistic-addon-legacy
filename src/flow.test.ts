@@ -201,7 +201,8 @@ describe('analysis flow', () => {
     return createFlow(s.ports).analyze('general').then(function () {
       const items = last(s).items
       expect(items[1]?.status).toBe('failed')
-      expect(items[1]?.reason).toBe('TargetNotFound')
+      expect(items[1]?.reason).toBe('not-found')
+      expect(items[1]?.message).toBe('gone')
       expect(items[0]?.status).toBe('marked')
       expect(last(s).phase).toBe('done')
     })

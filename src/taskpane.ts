@@ -3,6 +3,7 @@
 import 'promise-polyfill/src/polyfill'
 import { canResolve, createFlow } from './flow'
 import type { Flow, FlowState, Item } from './flow'
+import { failureDetail, failureHeadline } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import { createHub, readToken } from './hub'
 import type { AnalysisProfileId } from './hub'
@@ -15,12 +16,6 @@ const PROFILES: { id: AnalysisProfileId; label: string }[] = [
   { id: 'ensayo-academico', label: 'Ensayo académico' },
   { id: 'periodismo-cultural', label: 'Periodismo cultural' }
 ]
-const FAILURE_TEXT: { [reason: string]: string } = {
-  'paragraph-changed': 'El párrafo cambió. Vuelve a analizarlo.',
-  conflict: 'En conflicto con otra sugerencia del mismo texto.',
-  ambiguous: 'El texto aparece varias veces en el párrafo.',
-  'unsupported-paragraph-edit': 'Los cambios entre párrafos aún no se pueden aplicar.'
-}
 const SEVERITY: { [severity: string]: string } = { high: 'alta', medium: 'media', low: 'baja' }
 const FOCUS_LINE = 'Afinando el ritmo de tus frases…'
 // Own: the main add-in has no equivalent.
@@ -197,9 +192,8 @@ function card(state: FlowState, item: Item): HTMLElement {
   }
   node.appendChild(diff)
   if (item.status === 'failed') {
-    const text = item.reason === 'not-found' ? 'No encontrado: "' + suggestion.anchor + '"' : 'No se pudo aplicar: "' + suggestion.anchor + '"'
-    node.appendChild(el('div', 'status', text))
-    const detail = item.reason !== undefined ? FAILURE_TEXT[item.reason] : undefined
+    node.appendChild(el('div', 'status', failureHeadline(suggestion, item.reason)))
+    const detail = failureDetail(item.reason, item.message)
     if (detail) node.appendChild(el('div', 'status', detail))
   } else if (STATUS_TEXT[item.status]) {
     node.appendChild(el('div', 'status', STATUS_TEXT[item.status]))
