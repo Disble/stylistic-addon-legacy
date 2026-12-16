@@ -137,7 +137,12 @@ export function createFlow(ports: Ports): Flow {
     for (let p = 0; p < addressed.placed.length; p++) {
       const placement = addressed.placed[p] as (typeof addressed.placed)[number]
       const item = byId[placement.suggestionId] as Item
-      item.target = { paragraph: placement.paragraph, text: placement.targetText, occurrence: placement.occurrence }
+      item.target = {
+        paragraph: placement.paragraph,
+        text: placement.targetText,
+        occurrence: placement.occurrence,
+        occurrences: placement.occurrences
+      }
       work.push({ item: item, paragraph: placement.paragraph, offset: placement.offset })
     }
     work.sort(function (a, b) {

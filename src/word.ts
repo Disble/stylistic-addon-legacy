@@ -2,6 +2,8 @@
 // getOoxml, insertOoxml and content controls. Everything else is done on the XML by lib/.
 import { paragraphs } from '../lib/read'
 import { resolve } from '../lib/resolve'
+import { AMBIGUOUS_MESSAGE } from './domain/address'
+import { occurrencesMatch } from './domain/occurrences'
 import { commentAt, commentOn, formatTracked, replaceTracked } from '../lib/revise'
 import type { Meta } from '../lib/revise'
 
@@ -10,6 +12,8 @@ export interface Target {
   paragraph: number
   text: string
   occurrence: number
+  /** How many hits of `text` the paragraph had when the analysis counted them; `apply` refuses any other count. */
+  occurrences?: number
 }
 
 export interface Change {
@@ -26,6 +30,15 @@ export class TargetNotFound extends Error {
     super(message)
     this.name = 'TargetNotFound'
     ;(Object as unknown as { setPrototypeOf(o: object, p: object): void }).setPrototypeOf(this, TargetNotFound.prototype)
+  }
+}
+
+/** Word finds a different number of hits for the target than the analysis counted. */
+export class AmbiguousTarget extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AmbiguousTarget'
+    ;(Object as unknown as { setPrototypeOf(o: object, p: object): void }).setPrototypeOf(this, AmbiguousTarget.prototype)
   }
 }
 
@@ -91,6 +104,7 @@ export function apply(target: Target, change: Change, meta: Meta, tracked: boole
       const hits = paragraph.search(target.text, { matchCase: true })
       context.load(hits, 'items')
       return context.sync().then(function () {
+        if (!occurrencesMatch(hits.items.length, target.occurrences)) throw new AmbiguousTarget(AMBIGUOUS_MESSAGE)
         const range = hits.items[target.occurrence]
         if (!range) throw new TargetNotFound('Found ' + hits.items.length + ' of "' + target.text + '"')
         if (tracked) {

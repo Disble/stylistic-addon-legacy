@@ -157,12 +157,12 @@ describe('analysis flow', () => {
       expect(s.applied.length).toBe(2)
       const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00.000Z' }
       expect(s.applied[0]).toEqual({
-        target: { paragraph: 0, text: 'rápido', occurrence: 1 },
+        target: { paragraph: 0, text: 'rápido', occurrence: 1, occurrences: 2 },
         change: { kind: 'replace', text: 'veloz', comment: '[estilo]\nPorque sí', tag: 'stylistic:track-change:s2' },
         meta: meta,
         tracked: false
       })
-      expect(s.applied[1]?.target).toEqual({ paragraph: 0, text: 'perro', occurrence: 0 })
+      expect(s.applied[1]?.target).toEqual({ paragraph: 0, text: 'perro', occurrence: 0, occurrences: 1 })
       expect(s.applied[1]?.change).toEqual({ kind: 'replace', text: 'gato', comment: '[estilo]\nPorque sí', tag: 'stylistic:track-change:s1' })
       const end = last(s)
       expect(end.phase).toBe('done')
@@ -176,7 +176,7 @@ describe('analysis flow', () => {
     const s = setup({}, done([suggestion('c1', 'Segunda frase.', 'Segunda')]))
     return createFlow(s.ports).analyze('general').then(function () {
       expect(s.applied[0]?.change).toEqual({ kind: 'comment', comment: '[estilo]\nPorque sí', tag: 'stylistic:comment-only:c1' })
-      expect(s.applied[0]?.target).toEqual({ paragraph: 1, text: 'Segunda', occurrence: 0 })
+      expect(s.applied[0]?.target).toEqual({ paragraph: 1, text: 'Segunda', occurrence: 0, occurrences: 1 })
     })
   })
 
