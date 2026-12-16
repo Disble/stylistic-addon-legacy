@@ -67,3 +67,11 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   es para cosas legacy, como un Word de 2016 que tiene casi 11 años."
 - L5 (2026-12-16, scope) Cut before work started: a UI framework, accept all or reject all (the main add-in
   has no such action), streaming (the main add-in polls). Polyfills come from existing packages, not from us.
+- L6 (2026-12-16, evidence) Second probe, same Word. `range.getOoxml()` on a hit spanning a bold word returns
+  its runs with their `w:rPr` (lib/fixtures/range-bold.body.xml). Two comments inserted with the same `w:id`
+  both arrive; Word renumbers them (2 and 3), as it does revision ids. A content control from
+  `range.insertContentControl()` keeps its tag and `appearance = 'Hidden'`, and `control.insertOoxml(…,
+  'Replace')` puts the `w:del` and `w:ins` inside it without losing the tag
+  (lib/fixtures/control-tracked.body.xml): a suggestion can be found again by tag. `paragraph.text` carries
+  U+0005 where a comment reference sits and leaves deleted text out. The body package also holds
+  `/word/comments.xml` and the glossary parts (lib/fixtures/body.body.xml, document part only).
