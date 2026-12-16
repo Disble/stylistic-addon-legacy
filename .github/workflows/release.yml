@@ -7,6 +7,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Run by hand on a tag when the push did not start it: gh workflow run release.yml --ref vX.Y.Z
+  workflow_dispatch:
 
 permissions:
   contents: write
