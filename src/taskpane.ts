@@ -199,10 +199,10 @@ function card(state: FlowState, item: Item): HTMLElement {
     node.appendChild(el('div', 'status', STATUS_TEXT[item.status]))
   }
   if (canResolve(state, item)) {
-    node.appendChild(button('Aceptar', 'small', function () {
+    node.appendChild(button(suggestion.type === 'comment-only' ? 'Entendido' : 'Aceptar', 'small', function () {
       ensureFlow().resolve(suggestion.id, 'accept').then(undefined, show)
     }))
-    node.appendChild(button('Rechazar', 'small secondary', function () {
+    node.appendChild(button(suggestion.type === 'comment-only' ? 'Ignorar' : 'Rechazar', 'small secondary', function () {
       ensureFlow().resolve(suggestion.id, 'reject').then(undefined, show)
     }))
   }

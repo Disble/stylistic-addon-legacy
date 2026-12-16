@@ -261,14 +261,19 @@ describe('analysis flow', () => {
     })
   })
 
-  it('does not resolve a comment-only item', () => {
-    const s = setup({}, done([suggestion('c1', 'Segunda frase.', 'Segunda')]))
+  it('resolves a comment-only item both ways (Entendido, Ignorar) and sends the feedback', () => {
+    const s = setup({}, done([suggestion('c1', 'Segunda frase.', 'Segunda'), suggestion('c2', 'El perro corre rápido', 'perro')]))
     const flow = createFlow(s.ports)
     return flow.analyze('general').then(function () {
-      return flow.resolve('c1', 'accept').then(
-        function () { throw new Error('should reject') },
-        function () { expect(s.calls.some(function (c) { return c.indexOf('resolveChange') === 0 })).toBe(false) }
-      )
+      return flow.resolve('c1', 'accept')
+    }).then(function () {
+      return flow.resolve('c2', 'reject')
+    }).then(function () {
+      expect(s.calls).toContain('resolveChange stylistic:comment-only:c1 accept')
+      expect(s.calls).toContain('feedback c1 accept')
+      expect(s.calls).toContain('resolveChange stylistic:comment-only:c2 reject')
+      expect(s.calls).toContain('feedback c2 reject')
+      expect(last(s).items.map(function (i) { return i.status })).toEqual(['accepted', 'rejected'])
     })
   })
 

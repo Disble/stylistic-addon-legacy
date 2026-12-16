@@ -72,7 +72,7 @@ export interface Flow {
 
 /** Whether the pane may accept or reject this item itself. */
 export function canResolve(state: FlowState, item: Item): boolean {
-  return !state.tracked && item.status === 'marked' && item.suggestion.type !== 'comment-only'
+  return !state.tracked && item.status === 'marked'
 }
 
 function tagOf(suggestion: Suggestion): string {
