@@ -200,3 +200,9 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   (attempt 1, 1 document(s) open)", the button appeared on the Home tab of a new blank document in Word
   16.0.9126, and clicking it opened the pane, served by the real hub. This closes the open point of L16.
   A Word without add-in commands would ignore the command set and keep only the trigger document: not run.
+- L19 (2026-12-16, user decision) This add-in gets its own Office `<Id>` (`e28b042d-57b0-42e3-ae64-17e36da6a4b4`)
+  instead of the main add-in's: registered beside it, they no longer overwrite each other. Its release now
+  declares `provides.role: word-corrector` and `requires.word.before: 16.0.16731.20234`; the hub chooses the
+  Word module from those declarations (hub: odd/tasks/legacy-word-module.md S1). The user: "también
+  necesitamos un patrón tipo strategy para solo cambiar el plugin de addon". Consequence: a document's review
+  kept by this add-in is not seen by the main add-in after a Word upgrade (settings are per add-in id).

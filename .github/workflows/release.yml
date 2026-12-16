@@ -69,8 +69,8 @@ jobs:
             test -f "dist/$file" || { echo "dist/$file is missing (the ribbon button needs it)"; exit 1; }
           done
           if grep -q 'localhost:3000' dist/manifest.xml; then echo "dist/manifest.xml still names the development server"; exit 1; fi
-          grep -q '<Id>5d0c6b1e-7f2a-4c3e-9b8d-1a2f3e4c5d6e</Id>' dist/manifest.xml \
-            || { echo "dist/manifest.xml does not carry the hub's production add-in id"; exit 1; }
+          grep -q '<Id>e28b042d-57b0-42e3-ae64-17e36da6a4b4</Id>' dist/manifest.xml \
+            || { echo "dist/manifest.xml does not carry this add-in's own Office id"; exit 1; }
 
       - name: Pack and sign
         env:
@@ -86,7 +86,8 @@ jobs:
             --version "$VERSION" \
             --channel "$CHANNEL" \
             --release-notes "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" \
-            --requires '{"api":["v1"],"scopes":["status","analyses","feedback","preferences","diagnostics"]}'
+            --requires '{"api":["v1"],"scopes":["status","analyses","feedback","preferences","diagnostics"],"word":{"before":"16.0.16731.20234"}}' \
+            --provides '{"role":"word-corrector"}'
 
       - name: Publish the GitHub release
         env:
