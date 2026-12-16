@@ -66,7 +66,8 @@ export interface Flow {
   /** Asks the hub again for the run whose poll failed, and marks its suggestions against the text sent. */
   retryQuery(): Promise<void>
   cancel(): Promise<void>
-  resolve(suggestionId: string, action: 'accept' | 'reject'): Promise<void>
+  /** Accepts or rejects a marked change; `comment` is the author's feedback, sent to the hub and kept nowhere else. */
+  resolve(suggestionId: string, action: 'accept' | 'reject', comment?: string): Promise<void>
   reveal(suggestionId: string): Promise<void>
 }
 
@@ -300,14 +301,14 @@ export function createFlow(ports: Ports): Flow {
       if (!analysisId) return Promise.resolve()
       return ports.hub.cancel(analysisId)
     },
-    resolve: function (suggestionId, action) {
+    resolve: function (suggestionId, action, comment) {
       if (state.tracked) return Promise.reject(new Error(TRACKED_MESSAGE))
       const item = find(suggestionId)
       if (!item || !canResolve(state, item)) return Promise.reject(new Error('Este cambio ya no se puede aceptar ni rechazar desde el panel.'))
       return ports.resolveChange(item.tag, action).then(function () {
         item.status = action === 'accept' ? 'accepted' : 'rejected'
         publish(state)
-        return ports.hub.feedback(suggestionId, action).then(undefined, function () {
+        return ports.hub.feedback(suggestionId, action, comment).then(undefined, function () {
           // Feedback never undoes a resolved change.
         })
       })

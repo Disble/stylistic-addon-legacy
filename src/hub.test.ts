@@ -142,6 +142,21 @@ describe('hub client', () => {
     })
   })
 
+  it('sends the trimmed feedback comment, and none when it is blank', () => {
+    const t = hubWith(function () {
+      return reply(200, {})
+    })
+    return t.hub
+      .feedback('s1', 'reject', '  no me gusta  ')
+      .then(function () {
+        return t.hub.feedback('s2', 'accept', '   ')
+      })
+      .then(function () {
+        expect(JSON.parse(t.seen[0]?.body as string)).toEqual({ suggestionId: 's1', action: 'reject', comment: 'no me gusta' })
+        expect(JSON.parse(t.seen[1]?.body as string)).toEqual({ suggestionId: 's2', action: 'accept' })
+      })
+  })
+
   it('posts cancel and feedback', () => {
     const t = hubWith(function () {
       return reply(200, analysis)

@@ -65,8 +65,8 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
         calls.push('cancel')
         return Promise.resolve()
       },
-      feedback: function (id, action) {
-        calls.push('feedback ' + id + ' ' + action)
+      feedback: function (id, action, comment) {
+        calls.push('feedback ' + id + ' ' + action + (comment !== undefined ? ' ' + comment : ''))
         return Promise.resolve()
       }
     },
@@ -247,6 +247,16 @@ describe('analysis flow', () => {
       const calls = s.calls.filter(function (c) { return c.indexOf('resolveChange') === 0 || c.indexOf('feedback') === 0 })
       expect(calls).toEqual(['resolveChange stylistic:track-change:s1 accept', 'feedback s1 accept'])
       expect(last(s).items[0]?.status).toBe('accepted')
+    })
+  })
+
+  it('passes the feedback comment to the hub', () => {
+    const s = setup()
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.resolve('s1', 'reject', 'no era eso')
+    }).then(function () {
+      expect(s.calls).toContain('feedback s1 reject no era eso')
     })
   })
 

@@ -83,7 +83,8 @@ export interface Hub {
   start(documentId: string, body: HubAnalysisRequestBody): Promise<HubAnalysis>
   poll(analysisId: string): Promise<HubAnalysis>
   cancel(analysisId: string): Promise<void>
-  feedback(suggestionId: string, action: 'accept' | 'reject'): Promise<void>
+  /** The author's comment is trimmed and left out when empty; the contract allows 4000 characters. */
+  feedback(suggestionId: string, action: 'accept' | 'reject', comment?: string): Promise<void>
 }
 
 export interface HubOptions {
@@ -230,8 +231,11 @@ export function createHub(options: HubOptions): Hub {
         return undefined
       })
     },
-    feedback: function (suggestionId, action) {
-      return call<unknown>('POST', '/feedback', { suggestionId: suggestionId, action: action }).then(function () {
+    feedback: function (suggestionId, action, comment) {
+      const body: { suggestionId: string; action: string; comment?: string } = { suggestionId: suggestionId, action: action }
+      const text = (comment || '').replace(/^\s+|\s+$/g, '')
+      if (text) body.comment = text
+      return call<unknown>('POST', '/feedback', body).then(function () {
         return undefined
       })
     }
