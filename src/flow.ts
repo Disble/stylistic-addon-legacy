@@ -13,6 +13,8 @@ import type { Change, Target } from './word'
 import type { Meta } from '../lib/revise'
 
 export const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío. Escribe algo primero.'
+export const POLL_FAILED_MESSAGE = 'La consulta del análisis falló localmente: {message}. Reintentá la consulta.'
+export const RETRY_FAILED_MESSAGE = 'La consulta volvió a fallar localmente: {message}. Puedes reintentar otra vez.'
 export const TRACKED_MESSAGE =
   'El documento tiene activado el control de cambios: acepta o rechaza este cambio desde la pestaña Revisar de Word.'
 const POLL_INTERVAL_MS = 1000
@@ -38,6 +40,8 @@ export interface FlowState {
   phase: Phase
   message?: string
   progress?: { pass: string; section: string }
+  /** For an error: `query` when the same run can be asked for again without resending the text. */
+  retry?: 'query'
   /** Whether Track Changes was on when the changes were marked. */
   tracked?: boolean
   items: Item[]
@@ -59,6 +63,8 @@ export interface Ports {
 
 export interface Flow {
   analyze(genre: AnalysisProfileId): Promise<void>
+  /** Asks the hub again for the run whose poll failed, and marks its suggestions against the text sent. */
+  retryQuery(): Promise<void>
   cancel(): Promise<void>
   resolve(suggestionId: string, action: 'accept' | 'reject'): Promise<void>
   reveal(suggestionId: string): Promise<void>
@@ -76,6 +82,8 @@ function tagOf(suggestion: Suggestion): string {
 export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
+  /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
+  let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText> } | undefined
 
   function publish(next: FlowState): void {
     state = next
@@ -92,6 +100,7 @@ export function createFlow(ports: Ports): Flow {
     const copy: FlowState = { phase: state.phase, items: items }
     if (state.message !== undefined) copy.message = state.message
     if (state.progress) copy.progress = state.progress
+    if (state.retry) copy.retry = state.retry
     if (state.tracked !== undefined) copy.tracked = state.tracked
     ports.onState(copy)
   }
@@ -203,6 +212,28 @@ export function createFlow(ports: Ports): Flow {
     })
   }
 
+  /** Polls the run to its end, then marks it. A failing poll keeps the run so its query can be retried. */
+  function conclude(kept: NonNullable<typeof retained>, snapshot: HubAnalysis, failedMessage: string): Promise<void> {
+    return settle(snapshot).then(
+      function (result) {
+        if (result.status === 'canceled') {
+          publish({ phase: 'idle', items: [] })
+          return
+        }
+        // As the main add-in does: an analysis that gave suggestions is marked even when a chunk failed;
+        // one that gave none says why (the chunks' causes) or that nothing was found.
+        if (collectSuggestions(result.chunks).length === 0 && describeFailures(result.chunks).length > 0) {
+          publish({ phase: 'error', message: describeNoSuggestionsReason(describeFailures(result.chunks)), items: [] })
+          return
+        }
+        return mark(kept.paragraphs, kept.analysis, result)
+      },
+      function (error: unknown) {
+        publish({ phase: 'error', message: failedMessage.replace('{message}', userMessage(error)), retry: 'query', items: [] })
+      }
+    )
+  }
+
   function run(genre: AnalysisProfileId): Promise<void> {
     return ports.readDocument().then(function (source) {
       const analysis = buildAnalysisText(source)
@@ -225,20 +256,8 @@ export function createFlow(ports: Ports): Flow {
           })
           .then(function (started) {
             analysisId = started.id
-            return settle(started)
-          })
-          .then(function (result) {
-            if (result.status === 'canceled') {
-              publish({ phase: 'idle', items: [] })
-              return
-            }
-            // As the main add-in does: an analysis that gave suggestions is marked even when a chunk failed;
-            // one that gave none says why (the chunks' causes) or that nothing was found.
-            if (collectSuggestions(result.chunks).length === 0 && describeFailures(result.chunks).length > 0) {
-              publish({ phase: 'error', message: describeNoSuggestionsReason(describeFailures(result.chunks)), items: [] })
-              return
-            }
-            return mark(paragraphs, analysis, result)
+            retained = { id: started.id, paragraphs: paragraphs, analysis: analysis }
+            return conclude(retained, started, POLL_FAILED_MESSAGE)
           })
       })
     })
@@ -247,6 +266,7 @@ export function createFlow(ports: Ports): Flow {
   return {
     analyze: function (genre) {
       analysisId = undefined
+      retained = undefined
       publish({ phase: 'checking', items: [] })
       return ports.hub
         .status()
@@ -256,6 +276,21 @@ export function createFlow(ports: Ports): Flow {
             return
           }
           return run(genre)
+        })
+        .then(undefined, function (error: unknown) {
+          publish({ phase: 'error', message: userMessage(error) || 'Error desconocido', items: [] })
+        })
+    },
+    retryQuery: function () {
+      const kept = retained
+      if (!kept) return Promise.resolve()
+      publish({ phase: 'analyzing', items: [] })
+      return ports.hub
+        .poll(kept.id)
+        .then(function (snapshot) {
+          return conclude(kept, snapshot, RETRY_FAILED_MESSAGE)
+        }, function (error: unknown) {
+          publish({ phase: 'error', message: RETRY_FAILED_MESSAGE.replace('{message}', userMessage(error)), retry: 'query', items: [] })
         })
         .then(undefined, function (error: unknown) {
           publish({ phase: 'error', message: userMessage(error) || 'Error desconocido', items: [] })

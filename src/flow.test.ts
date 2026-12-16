@@ -362,6 +362,51 @@ describe('analysis flow', () => {
     })
   })
 
+  it('keeps the run when a poll fails and asks for it again without resending the text', () => {
+    const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }])
+    const s = setup({}, running)
+    let polls = 0
+    let starts = 0
+    s.ports.hub.start = function () { starts++; return Promise.resolve(running) }
+    s.ports.hub.poll = function () {
+      polls++
+      return polls <= 1 ? Promise.reject(new Error('sin respuesta del hub')) : Promise.resolve(done(TWO))
+    }
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      expect(last(s).phase).toBe('error')
+      expect(last(s).retry).toBe('query')
+      expect(last(s).message).toBe('La consulta del análisis falló localmente: sin respuesta del hub. Reintentá la consulta.')
+      expect(s.applied.length).toBe(0)
+      return flow.retryQuery()
+    }).then(function () {
+      expect(starts).toBe(1)
+      expect(last(s).phase).toBe('done')
+      expect(s.applied.length).toBe(2)
+    })
+  })
+
+  it('says so when the retried query fails again, and can be retried once more', () => {
+    const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }])
+    const s = setup({}, running)
+    s.ports.hub.start = function () { return Promise.resolve(running) }
+    s.ports.hub.poll = function () { return Promise.reject(new Error('x')) }
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.retryQuery()
+    }).then(function () {
+      expect(last(s).retry).toBe('query')
+      expect(last(s).message).toBe('La consulta volvió a fallar localmente: x. Puedes reintentar otra vez.')
+    })
+  })
+
+  it('does nothing when there is no run to ask for', () => {
+    const s = setup()
+    return createFlow(s.ports).retryQuery().then(function () {
+      expect(s.states.length).toBe(0)
+    })
+  })
+
   it('cancels the running analysis through the hub and goes back to idle', () => {
     const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }])
     const canceled = analysis('canceled', [])

@@ -238,7 +238,12 @@ function render(state: FlowState): void {
     root.appendChild(button('Reintentar consulta', '', analyze))
   } else if (state.phase === 'error') {
     root.appendChild(el('div', 'notice warn', state.message || 'Error desconocido'))
-    root.appendChild(button('Reintentar análisis', '', analyze))
+    if (state.retry === 'query') {
+      root.appendChild(button('Reintentar consulta', '', function () {
+        banner = ''
+        ensureFlow().retryQuery().then(undefined, show)
+      }))
+    } else root.appendChild(button('Reintentar análisis', '', analyze))
   } else root.appendChild(resultsScreen(state))
 }
 
