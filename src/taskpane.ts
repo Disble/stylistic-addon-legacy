@@ -9,7 +9,7 @@ import { createHub, readToken } from './hub'
 import type { AnalysisProfileId } from './hub'
 import { createLocalPreferences } from './domain/preferences'
 import { ADDIN_VERSION } from './version'
-import { apply, documentId, documentTitle, hostInfo, isTrackingOn, preferenceStorage, readDocument, readSelection, resolveChange, reveal } from './word'
+import { apply, documentId, documentTitle, hostInfo, isTrackingOn, listControlTags, loadLedger, preferenceStorage, saveLedger, readDocument, readSelection, resolveChange, reveal } from './word'
 
 // Strings below come from the main add-in's components, except those marked "own".
 const PROFILES: { id: AnalysisProfileId; label: string }[] = [
@@ -65,6 +65,7 @@ function ensureFlow(): Flow {
     hub: hub,
     readDocument: readDocument,
     readSelection: readSelection,
+    ledger: { load: loadLedger, save: saveLedger, tags: listControlTags },
     settings: function () {
       const prefs = createLocalPreferences(preferenceStorage())
       return { insertWordComments: prefs.insertWordComments(), reportApplyFailures: prefs.reportApplyFailures() }

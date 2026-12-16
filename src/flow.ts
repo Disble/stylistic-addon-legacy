@@ -7,6 +7,8 @@ import { collectSuggestions, describeFailures, describeNoSuggestionsReason, HUB_
 import { buildStylisticCommentContent } from './domain/comment'
 import { buildApplyFailureBody } from './domain/diagnostics'
 import type { DiagnosticsContext } from './domain/diagnostics'
+import { discard, parseLedger, reconcile, recordAnalysis, recordResolution, recordResolutionRequest, reinstate, serializeLedger } from './domain/ledger'
+import type { DiscardedEntry, LedgerEntry } from './domain/ledger'
 import { describeApplyError, PARAGRAPH_CHANGED_MESSAGE } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import type { Suggestion } from './domain/suggestion'
@@ -23,7 +25,9 @@ const POLL_INTERVAL_MS = 1000
 const AUTHOR = 'Stylistic'
 
 export type Phase = 'idle' | 'checking' | 'not-ready' | 'analyzing' | 'marking' | 'done' | 'error'
-export type ItemStatus = 'pending' | 'marked' | 'failed' | 'accepted' | 'rejected'
+export const RESOLVED_OUTSIDE_NOTE = 'Resuelta fuera de Stylistic.'
+
+export type ItemStatus = 'pending' | 'marked' | 'failed' | 'accepted' | 'rejected' | 'closed'
 
 export interface Item {
   suggestion: Suggestion
@@ -60,6 +64,8 @@ export interface Ports {
   diagnostics(): DiagnosticsContext
   /** The body paragraphs a non-blank selection touches, or undefined when nothing is selected. */
   readSelection(): Promise<{ first: number; count: number } | undefined>
+  /** What the document remembers of the review: the stored text, and the ids of the controls still in it. */
+  ledger: { load(): Promise<string | undefined>; save(text: string): Promise<void>; tags(): Promise<string[]> }
   documentId(): Promise<string>
   documentTitle(): string | undefined
   isTrackingOn(): Promise<boolean>
@@ -73,6 +79,12 @@ export interface Ports {
 
 export interface Flow {
   analyze(genre: AnalysisProfileId): Promise<void>
+  /** Shows again the review the document remembers, settled against what Word still holds. Resolves true when there was one. */
+  restore(): Promise<boolean>
+  /** Forgets the review the document remembers. */
+  clearLedger(): Promise<void>
+  /** Takes not-applied suggestions out of the review; the result puts them back. */
+  discardFailed(suggestionIds: string[]): () => void
   /** Asks the hub again for the run whose poll failed, and marks its suggestions against the text sent. */
   retryQuery(): Promise<void>
   cancel(): Promise<void>
@@ -86,6 +98,35 @@ export function canResolve(state: FlowState, item: Item): boolean {
   return !state.tracked && item.status === 'marked'
 }
 
+function isOpen(entry: LedgerEntry): boolean {
+  return entry.review.kind === 'pending' || entry.review.kind === 'resolution-requested'
+}
+
+/** The card a ledger entry stands for: the one the review had when it was last seen. */
+function itemOf(entry: LedgerEntry): Item {
+  const item: Item = { suggestion: entry.suggestion, status: 'marked', tag: tagOf(entry.suggestion) }
+  if (entry.target) item.target = entry.target
+  const review = entry.review
+  switch (review.kind) {
+    case 'apply-failed':
+      item.status = 'failed'
+      item.reason = review.reason
+      item.message = review.message
+      if (review.stage) item.stage = review.stage
+      break
+    case 'resolved':
+      item.status = review.action === 'accept' ? 'accepted' : 'rejected'
+      break
+    case 'closed':
+      item.status = 'closed'
+      if (review.status === 'resolved-outside-stylistic') item.message = RESOLVED_OUTSIDE_NOTE
+      break
+    default:
+      break
+  }
+  return item
+}
+
 function tagOf(suggestion: Suggestion): string {
   return 'stylistic:' + (suggestion.type === 'comment-only' ? 'comment-only' : 'track-change') + ':' + suggestion.id
 }
@@ -94,6 +135,8 @@ export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
   let selection = false
+  let ledger: LedgerEntry[] = []
+  let ledgerBlocked = false
   /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
   let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText>; offset: number; documentId: string } | undefined
 
@@ -118,6 +161,14 @@ export function createFlow(ports: Ports): Flow {
     ports.onState(copy)
   }
 
+  /** Writes the ledger back; the review is still usable when this fails, so it never rejects. */
+  function persist(): Promise<void> {
+    if (ledgerBlocked) return Promise.resolve()
+    return ports.ledger.save(serializeLedger(ledger)).then(undefined, function () {
+      // A ledger that cannot be written only costs the restore on reopening.
+    })
+  }
+
   function find(suggestionId: string): Item | undefined {
     for (let i = 0; i < state.items.length; i++) {
       if ((state.items[i] as Item).suggestion.id === suggestionId) return state.items[i]
@@ -135,6 +186,27 @@ export function createFlow(ports: Ports): Flow {
         return ports.hub.poll(snapshot.id)
       })
       .then(settle)
+  }
+
+  /** Records the finished analysis in the ledger: what the document will show again when it is reopened. */
+  function remember(id: string, items: Item[], tracked: boolean): Promise<void> {
+    ledger = recordAnalysis(ledger, {
+      analysisId: id,
+      isSelection: selection,
+      recordedAt: ports.now().toISOString(),
+      tracked: tracked,
+      suggestions: items.map(function (item) {
+        const entry: { suggestion: Suggestion; target?: Item['target']; failure?: { reason: string; message: string; stage?: 'context' | 'anchor' } } = { suggestion: item.suggestion }
+        if (item.status === 'failed') {
+          entry.failure = { reason: item.reason || 'command-error', message: item.message || '' }
+          if (item.stage) entry.failure.stage = item.stage
+        } else if (item.target) {
+          entry.target = item.target
+        }
+        return entry
+      })
+    })
+    return persist()
   }
 
   /** `offset` is the document index of the first paragraph that was analysed: placements count from it. */
@@ -202,7 +274,7 @@ export function createFlow(ports: Ports): Flow {
     if (work.length === 0) {
       publish({ phase: 'done', items: items })
       reportFailures(documentId, items, appliedBefore)
-      return Promise.resolve()
+      return remember(result.id, items, false)
     }
 
     return ports.isTrackingOn().then(function (tracked) {
@@ -251,6 +323,7 @@ export function createFlow(ports: Ports): Flow {
           state.phase = 'done'
           publish(state)
           reportFailures(documentId, items, appliedBefore)
+          return remember(result.id, items, !!state.tracked)
         })
       })
     })
@@ -339,6 +412,56 @@ export function createFlow(ports: Ports): Flow {
           publish({ phase: 'error', message: userMessage(error) || 'Error desconocido', items: [] })
         })
     },
+    restore: function () {
+      return ports.ledger.load().then(function (text) {
+        const loaded = parseLedger(text)
+        // A ledger of another version or one that cannot be read is never overwritten: the review starts empty.
+        if (loaded.status === 'unsupported' || loaded.status === 'unreadable') ledgerBlocked = true
+        if (loaded.status !== 'loaded') return false
+        return ports.ledger.tags().then(function (tags) {
+          const present: { [id: string]: boolean } = {}
+          for (let i = 0; i < tags.length; i++) {
+            const m = /^stylistic:(?:track-change|comment-only):(.+)$/.exec(tags[i] as string)
+            if (m) present[m[1] as string] = true
+          }
+          const settled = reconcile(loaded.snapshot.entries, present)
+          ledger = settled.entries
+          if (ledger.length === 0) return false
+          if (settled.changed) void persist()
+          const items = ledger.map(itemOf)
+          let tracked = false
+          for (let i = 0; i < ledger.length; i++) if ((ledger[i] as LedgerEntry).tracked && isOpen(ledger[i] as LedgerEntry)) tracked = true
+          selection = (ledger[ledger.length - 1] as LedgerEntry).isSelection
+          publish({ phase: 'done', items: items, tracked: tracked })
+          return true
+        })
+      }, function () {
+        return false
+      })
+    },
+    clearLedger: function () {
+      ledger = []
+      selection = false
+      publish({ phase: 'idle', items: [] })
+      return persist()
+    },
+    discardFailed: function (ids) {
+      const result = discard(ledger, ids)
+      ledger = result.entries
+      const dropped: DiscardedEntry[] = result.discarded
+      const gone: { [id: string]: boolean } = {}
+      for (let i = 0; i < dropped.length; i++) gone[(dropped[i] as DiscardedEntry).entry.suggestion.id] = true
+      const before = state.items.slice()
+      publish({ ...state, items: state.items.filter(function (item) { return !gone[item.suggestion.id] }) })
+      void persist()
+      return function () {
+        ledger = reinstate(ledger, dropped)
+        const now: { [id: string]: boolean } = {}
+        for (let i = 0; i < state.items.length; i++) now[(state.items[i] as Item).suggestion.id] = true
+        publish({ ...state, items: before.filter(function (item) { return gone[item.suggestion.id] || now[item.suggestion.id] }) })
+        void persist()
+      }
+    },
     retryQuery: function () {
       const kept = retained
       if (!kept) return Promise.resolve()
@@ -362,9 +485,14 @@ export function createFlow(ports: Ports): Flow {
       if (state.tracked) return Promise.reject(new Error(TRACKED_MESSAGE))
       const item = find(suggestionId)
       if (!item || !canResolve(state, item)) return Promise.reject(new Error('Este cambio ya no se puede aceptar ni rechazar desde el panel.'))
-      return ports.resolveChange(item.tag, action).then(function () {
+      ledger = recordResolutionRequest(ledger, suggestionId, action)
+      return persist().then(function () {
+        return ports.resolveChange(item.tag, action)
+      }).then(function () {
         item.status = action === 'accept' ? 'accepted' : 'rejected'
         publish(state)
+        ledger = recordResolution(ledger, suggestionId, action, action === 'accept' ? 'accepted' : 'rejected')
+        void persist()
         return ports.hub.feedback(suggestionId, action, comment).then(undefined, function () {
           // Feedback never undoes a resolved change.
         })

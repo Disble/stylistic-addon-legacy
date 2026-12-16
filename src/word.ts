@@ -368,3 +368,39 @@ export function reveal(tag: string, target: Target): Promise<void> {
     })
   })
 }
+
+const LEDGER_KEY = 'stylistic.review-ledger.v1'
+
+/**
+ * The review ledger travels with the .docx, in the document's own settings (the main add-in uses a custom XML
+ * part, which is WordApi 1.4). Written, needs Word.
+ */
+export function loadLedger(): Promise<string | undefined> {
+  const saved = Office.context.document.settings.get(LEDGER_KEY)
+  return Promise.resolve(typeof saved === 'string' ? saved : undefined)
+}
+
+export function saveLedger(text: string): Promise<void> {
+  return new Promise<void>(function (resolve, reject) {
+    const settings = Office.context.document.settings
+    if (text === '') settings.remove(LEDGER_KEY)
+    else settings.set(LEDGER_KEY, text)
+    settings.saveAsync(function (result) {
+      if (result.status === Office.AsyncResultStatus.Succeeded) resolve()
+      else reject(new Error(result.error ? result.error.message : 'No se pudo guardar el historial de la revisión.'))
+    })
+  })
+}
+
+/** The tags of the content controls in the document: which marks Word still holds. Written, needs Word. */
+export function listControlTags(): Promise<string[]> {
+  return Word.run(function (context) {
+    const controls = context.document.contentControls
+    context.load(controls, 'items/tag')
+    return context.sync().then(function () {
+      const tags: string[] = []
+      for (let i = 0; i < controls.items.length; i++) tags.push((controls.items[i] as Word.ContentControl).tag)
+      return tags
+    })
+  })
+}
