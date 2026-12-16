@@ -63,11 +63,7 @@ export function apply(target: Target, change: Change, meta: Meta): Promise<void>
         if (!range) throw new TargetNotFound('Found ' + hits.items.length + ' of "' + target.text + '"')
         const ooxml = range.getOoxml()
         return context.sync().then(function () {
-          const rewritten = rewrite(ooxml.value, change, meta)
-          const control = range.insertContentControl()
-          control.tag = change.tag
-          control.appearance = 'Hidden'
-          control.insertOoxml(rewritten, 'Replace')
+          range.insertOoxml(rewrite(ooxml.value, change, { author: meta.author, date: meta.date, tag: change.tag }), 'Replace')
           return context.sync()
         })
       })

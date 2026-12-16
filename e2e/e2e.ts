@@ -39,8 +39,18 @@ const seed = step('seed', function () {
     })
   })
 })
+// A document that already holds the text (the Track Changes run, where seeding would itself be tracked) is left as is.
+function seedIfEmpty(): Promise<void> {
+  return readParagraphs().then(function (texts) {
+    if (texts[0] === 'The quick brown fox jumps over the lazy dog.') {
+      log('seed skipped')
+      return
+    }
+    return seed()
+  })
+}
 Office.initialize = function () {
-  seed()
+  seedIfEmpty()
     .then(step('read', readParagraphs))
     .then(step('replace', function () {
       return apply({ paragraph: 0, text: 'quick brown fox', occurrence: 0 }, { kind: 'replace', text: 'swift <red> wolf', comment: '[style]\nA livelier animal.', tag: 'stylistic:track-change:a1' }, meta)

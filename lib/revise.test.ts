@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fixture, wrapBody } from './fixtures/wrap'
-import { bodyOf } from './package'
+import { bodyOf, W } from './package'
 import { paragraphs } from './read'
+import { serialize } from './xml'
 import { commentOn, formatTracked, replaceTracked, UnsupportedContent } from './revise'
 
 const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z' }
@@ -108,5 +109,28 @@ describe('UnsupportedContent', () => {
   it('rejects a range with two paragraphs', () => {
     const body = '<w:body><w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p></w:body>'
     expect(() => commentOn(wrapBody(body), 'c', meta)).toThrow(UnsupportedContent)
+  })
+})
+
+describe('a tag in the meta', () => {
+  it('wraps the whole change, comment marks included, in a hidden content control with that tag', () => {
+    const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z', tag: 'stylistic:track-change:a&b' }
+    const result = replaceTracked(wrapBody(fixture('range-bold')), 'x', meta, 'note')
+    const paragraph = bodyOf(result).getElementsByTagNameNS(W, 'p')[0] as Element
+    expect(paragraph.childNodes.length).toBe(1)
+    const control = paragraph.firstChild as Element
+    expect(control.localName).toBe('sdt')
+    expect(serialize(control.firstChild as Element)).toBe(
+      '<w:sdtPr><w:tag w:val="stylistic:track-change:a&amp;b"/><w15:appearance w15:val="hidden"/></w:sdtPr>'
+    )
+    const content = control.lastChild as Element
+    expect(content.localName).toBe('sdtContent')
+    expect((content.firstChild as Element).localName).toBe('commentRangeStart')
+    expect(content.getElementsByTagNameNS(W, 'del').length).toBe(1)
+  })
+
+  it('leaves the change unwrapped without a tag', () => {
+    const result = replaceTracked(wrapBody(fixture('range-bold')), 'x', { author: 'S', date: 'd' })
+    expect(bodyOf(result).getElementsByTagNameNS(W, 'sdt').length).toBe(0)
   })
 })

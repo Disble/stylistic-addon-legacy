@@ -31,7 +31,9 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [x] T1 (S1, S4) Library core: flat OPC package reader and writer, paragraph text as shown, target location. delegated (context backstop). Commit 1 below; proof L7.
 - [x] T2 (S2, S4) Tracked replace, delete, insert and bold or italic on a located target. delegated with T1. Proof L7.
 - [x] T3 (S3, S4) Comment on a target. delegated with T1. Proof L7. Listing and deleting comments moved to T4.
-- [ ] T4 (S4) List tracked changes; accept or reject one. inline.
+- [x] T4 (S4) List tracked changes; accept or reject one. delegated (context backstop). Proof L9 (c), Track Changes off only.
+- [ ] T4b (S2, S3) Track Changes ON: mark through Word itself (insertText, font), found by L9 (d). inline.
+- [ ] T4c (S2) Targets inside a tracked insertion, found by L9 (e). inline.
 - [ ] T5 (S1, S5) Task pane: hub client over XMLHttpRequest, analyze, poll, mark, results list. inline.
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
@@ -84,3 +86,46 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   the target `very ` left two spaces, so `search` seems to drop a trailing space from the hit; not yet checked.
   The VM's unactivated Office shows a modal that blocks `Word.run` until closed, and only receives clicks when
   Word is the foreground window.
+- L8 (2026-12-16, evidence, from the add-in team's session reading stylistic-addon; paths are in that repo)
+  - Analysis text: paragraphs joined with `\n\n`; an indented non-empty paragraph that does not start with a
+    tab gets a `\t` prefix (`src/domain/addressing/buildAnalysisText.ts:16-37`; indented = firstLineIndent > 0
+    or leftIndent > 0, and not Title or HeadingN). Chunks: that text split on `/\r?\n\s*\r?\n/` and rejoined
+    with `\n\n` up to 100,000 characters, a paragraph never split; chunk id is the chunk's index as a string
+    (`src/domain/chunking/chunker/chunker.ts:44-80`). Blank text sends nothing. Scope: the whole paragraphs a
+    non-blank selection touches, else the body. Hub limits: 1 to 1000 chunks.
+  - Placement (`src/domain/addressing/addressSuggestions*.ts`): search `context` in the whole analysis text,
+    then `anchor` inside that one match; exact first, and only with 0 hits again ignoring all whitespace.
+    0 hits is not-found, more than 1 ambiguous, never the first hit. The anchor must lie inside one paragraph's
+    own text. A track-change whose `suggestedText` has a line break is refused; an overlap with a placed
+    suggestion refuses the later one. Target text is the document's slice, not `anchor`. Applying: the
+    paragraph must still read as in the snapshot; targets of a paragraph go last offset first; the n-th hit
+    of the target is taken only when Word's hit count equals the snapshot's; a search takes 255 characters.
+  - Formatting: `suggestedText` equal to `**anchor**` is bold and `*anchor*` italic, only when the inner text
+    equals `anchor`; anything else is a literal replacement. Empty `suggestedText` deletes.
+  - Comment text: `[category]\njustification`; the main add-in recognizes its comments by that shape. On by
+    default, a user setting turns them off. `comment-only` never carries `suggestedText`.
+  - Document id: Office setting `stylistic.document.uuid.v1`, a random lower-case v4 UUID saved before use.
+    Office settings belong to one add-in `<Id>`, so only the production id
+    `5d0c6b1e-7f2a-4c3e-9b8d-1a2f3e4c5d6e` would share it (their inference, to be checked in Word). IE11 has
+    `window.msCrypto.getRandomValues`, not `crypto.randomUUID`.
+  - Tags: `stylistic:track-change:{id}` and `stylistic:comment-only:{id}`, title = anchor; the main add-in
+    also wraps a track-change in `stylistic-operational-wrapper:{id}`. Resolving our changes from the main
+    add-in is unproven: it uses `getTrackedChanges()`, which did not list changes inserted as OOXML.
+  - `GET /status`: only `analysis.ready` and `analysis.reason`. Poll every second; start and poll retried 3
+    times (1, 2, 4 s) except on 4xx other than 408 and 429. Title = file name without extension, sent only to a
+    hub 1.3.0 or later, at most 255 characters.
+  - Warnings from their retired insertOoxml code (`git show 8553932^:src/adapters/word/ooxml/OoxmlPackageBuilder.ts`):
+    strip `w:rFonts` from a copied `w:rPr` (it put changes in the Symbol font); omit a `w:rPr` left empty (Word
+    dropped the package silently); test with Track Changes ON, which they turned off before inserting to
+    avoid double tracking and WordApi 1.1 cannot do.
+- L9 (2026-12-16, evidence) Same Word. (a) `range.insertContentControl()` on a range ending in a space leaves
+  the space outside the control, so the change landed beside it and a rejected deletion came back with one
+  space too many; fixed by writing the `w:sdt` inside the package (`Meta.tag`), checked in Word (`e2e/space.ts`:
+  "bb quite cc", "dd ee"). (b) `paragraph.search` does not count text already deleted with tracking, as
+  `shownText` does not. (c) Accept and reject from the pane work with Track Changes off: after accepting a
+  replacement that carried a comment and rejecting a deletion and an italic, Word counted 0 revisions, the
+  accepted change's comment was gone and the controls removed. (d) With Track Changes ON
+  (`<w:trackRevisions/>` in the document's settings) Word tracks our package as the user's own edit on top of
+  our revisions: 4 changes gave 9 revisions by the Windows user and a wrong text. So the OOXML way is only for
+  Track Changes off; WordApi 1.1 cannot read or set the mode, but the body package carries
+  `/word/settings.xml`. (e) Text that is itself a tracked insertion is refused with `UnsupportedContent`.

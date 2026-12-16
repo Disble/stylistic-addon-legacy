@@ -4,6 +4,8 @@ import { escapeText, serialize } from './xml'
 export interface Meta {
   author: string
   date: string
+  /** When given, the change is written inside a hidden content control with this tag, to find it again. */
+  tag?: string
 }
 
 export class UnsupportedContent extends Error {
@@ -109,9 +111,20 @@ function attrs(meta: Meta): string {
   return ' w:author="' + attribute(meta.author) + '" w:date="' + attribute(meta.date) + '"'
 }
 
+// The control is part of the package on purpose: `range.insertContentControl()` leaves a trailing space of the
+// range outside the control, and the change then lands beside that space instead of replacing it.
+function tagged(content: string, meta: Meta): string {
+  if (meta.tag === undefined) return content
+  return (
+    '<w:sdt><w:sdtPr><w:tag w:val="' + attribute(meta.tag) + '"/><w15:appearance w15:val="hidden"/></w:sdtPr><w:sdtContent>' +
+    content +
+    '</w:sdtContent></w:sdt>'
+  )
+}
+
 function wrapComment(content: string, comment: string | undefined, meta: Meta): string {
   if (comment === undefined) {
-    return buildPackage(content)
+    return buildPackage(tagged(content, meta))
   }
   const lines = comment.split('\n')
   let paragraphsXml = ''
@@ -121,7 +134,7 @@ function wrapComment(content: string, comment: string | undefined, meta: Meta): 
   const commentXml =
     '<w:comment w:id="0"' + attrs(meta) + ' w:initials="' + attribute(meta.author.charAt(0)) + '">' + paragraphsXml + '</w:comment>'
   return buildPackage(
-    '<w:commentRangeStart w:id="0"/>' + content + '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>',
+    tagged('<w:commentRangeStart w:id="0"/>' + content + '<w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>', meta),
     [commentXml]
   )
 }
