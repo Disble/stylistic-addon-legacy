@@ -271,6 +271,12 @@ export function createFlow(ports: Ports): Flow {
     reveal: function (suggestionId) {
       const item = find(suggestionId)
       if (!item || !item.target) return Promise.resolve()
+      // With Track Changes on there is no tagged control, and Word's search skips the text it now shows as
+      // deleted: a replacement is found by its new text (its first hit in the paragraph).
+      const subtype = resolveSubtype(item.suggestion)
+      if (state.tracked && item.status === 'marked' && subtype.kind === 'replace' && subtype.text) {
+        return ports.reveal(item.tag, { paragraph: item.target.paragraph, text: subtype.text, occurrence: 0 })
+      }
       return ports.reveal(item.tag, item.target)
     }
   }

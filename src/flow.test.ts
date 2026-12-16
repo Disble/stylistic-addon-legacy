@@ -93,8 +93,8 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
       calls.push('resolveChange ' + tag + ' ' + action)
       return Promise.resolve()
     },
-    reveal: function (tag) {
-      calls.push('reveal ' + tag)
+    reveal: function (tag, target) {
+      calls.push('reveal ' + tag + ' ' + target.text + '#' + target.occurrence)
       return Promise.resolve()
     },
     wait: function (ms) {
@@ -277,7 +277,17 @@ describe('analysis flow', () => {
     return flow.analyze('general').then(function () {
       return flow.reveal('s1')
     }).then(function () {
-      expect(s.calls).toContain('reveal stylistic:track-change:s1')
+      expect(s.calls).toContain('reveal stylistic:track-change:s1 perro#0')
+    })
+  })
+
+  it('reveals the new text of a replacement Word tracked, since the old text is no longer found', () => {
+    const s = setup({ isTrackingOn: function () { return Promise.resolve(true) } })
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      return flow.reveal('s1')
+    }).then(function () {
+      expect(s.calls).toContain('reveal stylistic:track-change:s1 gato#0')
     })
   })
 

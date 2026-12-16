@@ -159,4 +159,6 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   brown fox…", `POST /feedback` `reject`. Document with Track Changes on: 4 revisions by the Windows user, no
   controls, 4 point comments, the right text, the notice about the Revisar tab and no Aceptar or Rechazar on
   the cards. Cards now show a comment's anchor plain and a formatting change in its typography.
-  Still not run: the real hub (needs T6 and T7), a Word with only WordApi 1.1, clicking a card (`reveal`).
+  Clicking a card selected its text in Word in both modes, except a replacement with Track Changes on (the
+  old text is no longer searchable): the flow now looks for the new text there (unit test; not re-run in Word).
+  Still not run: the real hub (needs T6 and T7), a Word with only WordApi 1.1.
