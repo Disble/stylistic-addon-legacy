@@ -565,6 +565,21 @@ describe('analysis flow', () => {
     })
   })
 
+  it('says the profile status and that the analysis is fresh, and not for a restored review', () => {
+    const s = setup({}, { ...done([TWO[0] as HubSuggestion]), profile: 'pending' })
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).profile).toBe('pending')
+      expect(last(s).fresh).toBe(true)
+      const again = setup()
+      again.ledger.text = s.ledger.text
+      again.ledger.tags = ['stylistic:track-change:s1']
+      return createFlow(again.ports).restore().then(function () {
+        expect(last(again).fresh).toBeUndefined()
+        expect(last(again).profile).toBeUndefined()
+      })
+    })
+  })
+
   describe('review memory', () => {
     function review(s: Setup): Promise<void> {
       return createFlow(s.ports).analyze('general')

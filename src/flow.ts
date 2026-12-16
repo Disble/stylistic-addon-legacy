@@ -52,6 +52,12 @@ export interface FlowState {
   tracked?: boolean
   /** Whether the analysis covers the selection and not the whole document. */
   selection?: boolean
+  /** How the hub's style profile stands after this analysis, when it said. */
+  profile?: string
+  /** How many chunks of this analysis came back with an error. */
+  chunkErrors?: number
+  /** Set when this analysis has just been marked (not when a review is shown again): the screen announces it once. */
+  fresh?: boolean
   items: Item[]
 }
 
@@ -135,6 +141,9 @@ export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
   let selection = false
+  let profile: string | undefined
+  let chunkErrors = 0
+  let fresh = false
   let ledger: LedgerEntry[] = []
   let ledgerBlocked = false
   /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
@@ -157,6 +166,11 @@ export function createFlow(ports: Ports): Flow {
     if (state.progress) copy.progress = state.progress
     if (state.retry) copy.retry = state.retry
     if (selection) copy.selection = true
+    if (state.phase === 'done' || state.phase === 'marking') {
+      if (profile) copy.profile = profile
+      if (chunkErrors > 0) copy.chunkErrors = chunkErrors
+      if (fresh && state.phase === 'done') copy.fresh = true
+    }
     if (state.tracked !== undefined) copy.tracked = state.tracked
     ports.onState(copy)
   }
@@ -237,6 +251,9 @@ export function createFlow(ports: Ports): Flow {
     const appliedBefore: { [id: string]: string[] } = {}
     const applied: string[] = []
     const suggestions: Suggestion[] = collectSuggestions(result.chunks)
+    profile = result.profile
+    chunkErrors = describeFailures(result.chunks).length
+    fresh = true
     const items: Item[] = []
     const byId: { [id: string]: Item } = {}
     for (let i = 0; i < suggestions.length; i++) {
@@ -432,6 +449,9 @@ export function createFlow(ports: Ports): Flow {
           let tracked = false
           for (let i = 0; i < ledger.length; i++) if ((ledger[i] as LedgerEntry).tracked && isOpen(ledger[i] as LedgerEntry)) tracked = true
           selection = (ledger[ledger.length - 1] as LedgerEntry).isSelection
+          profile = undefined
+          chunkErrors = 0
+          fresh = false
           publish({ phase: 'done', items: items, tracked: tracked })
           return true
         })
@@ -442,6 +462,7 @@ export function createFlow(ports: Ports): Flow {
     clearLedger: function () {
       ledger = []
       selection = false
+      fresh = false
       publish({ phase: 'idle', items: [] })
       return persist()
     },
