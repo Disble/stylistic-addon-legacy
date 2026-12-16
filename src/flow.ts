@@ -58,6 +58,8 @@ export interface FlowState {
   chunkErrors?: number
   /** Set when this analysis has just been marked (not when a review is shown again): the screen announces it once. */
   fresh?: boolean
+  /** While marking: the suggestion Word is about to receive and how many there are to mark. */
+  marking?: { current: Suggestion; total: number }
   items: Item[]
 }
 
@@ -144,6 +146,7 @@ export function createFlow(ports: Ports): Flow {
   let profile: string | undefined
   let chunkErrors = 0
   let fresh = false
+  let marking: { current: Suggestion; total: number } | undefined
   let ledger: LedgerEntry[] = []
   let ledgerBlocked = false
   /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
@@ -165,6 +168,7 @@ export function createFlow(ports: Ports): Flow {
     if (state.message !== undefined) copy.message = state.message
     if (state.progress) copy.progress = state.progress
     if (state.retry) copy.retry = state.retry
+    if (state.phase === 'marking' && marking) copy.marking = marking
     if (selection) copy.selection = true
     if (state.phase === 'done' || state.phase === 'marking') {
       if (profile) copy.profile = profile
@@ -286,6 +290,7 @@ export function createFlow(ports: Ports): Flow {
     work.sort(function (a, b) {
       return a.paragraph !== b.paragraph ? a.paragraph - b.paragraph : b.offset - a.offset
     })
+    marking = undefined
     state = { phase: 'marking', items: items }
     publish(state)
     if (work.length === 0) {
@@ -302,6 +307,8 @@ export function createFlow(ports: Ports): Flow {
         work.forEach(function (entry) {
           chain = chain.then(function () {
             const item = entry.item
+            marking = { current: item.suggestion, total: work.length }
+            publish(state)
             const current = now[entry.paragraph]
             if (!current || current.text !== paragraphs[entry.paragraph]) {
               item.status = 'failed'

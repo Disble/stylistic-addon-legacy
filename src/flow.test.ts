@@ -580,6 +580,18 @@ describe('analysis flow', () => {
     })
   })
 
+  it('tells which suggestion Word is about to receive, and how many there are', () => {
+    const s = setup({}, done([TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    return createFlow(s.ports).analyze('general').then(function () {
+      const seen = s.states
+        .filter(function (st) { return st.phase === 'marking' && st.marking })
+        .map(function (st) { return (st.marking as { current: { id: string }; total: number }).current.id + '/' + (st.marking as { total: number }).total })
+      expect(seen.slice(0, 1)).toEqual(['s2/2'])
+      expect(seen.indexOf('s1/2')).toBeGreaterThan(0)
+      expect(last(s).marking).toBeUndefined()
+    })
+  })
+
   describe('review memory', () => {
     function review(s: Setup): Promise<void> {
       return createFlow(s.ports).analyze('general')

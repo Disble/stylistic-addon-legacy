@@ -11,7 +11,6 @@ import {
   groupOf,
   isReviewFinished,
   progressOf,
-  returnToOrigin,
   sortByGroup,
   stripCopy,
   summaryText
@@ -130,16 +129,3 @@ describe('copy', () => {
   })
 })
 
-describe('returnToOrigin', () => {
-  const items = [item('a', 'marked'), item('b', 'marked'), item('c', 'marked')]
-
-  it('puts the card back before the nearest follower that is still there', () => {
-    const moved = [items[1] as Item, items[2] as Item, items[0] as Item]
-    expect(returnToOrigin(moved, 'a', ['b', 'c']).map(function (i) { return i.suggestion.id })).toEqual(['a', 'b', 'c'])
-    expect(returnToOrigin([items[0] as Item, items[2] as Item], 'a', ['b', 'c']).map(function (i) { return i.suggestion.id })).toEqual(['a', 'c'])
-  })
-
-  it('puts it last when no follower remains', () => {
-    expect(returnToOrigin([items[2] as Item, items[0] as Item], 'a', ['b']).map(function (i) { return i.suggestion.id })).toEqual(['c', 'a'])
-  })
-})

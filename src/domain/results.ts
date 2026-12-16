@@ -204,23 +204,3 @@ export function discardToastMessage(count: number): string {
   return count === 1 ? '1 sugerencia descartada' : count + ' sugerencias descartadas'
 }
 
-/** Where a card goes back to when Word did not confirm it: before the nearest follower still in its group. */
-export function returnToOrigin(items: Item[], id: string, followerIds: string[]): Item[] {
-  let moving: Item | undefined
-  const rest: Item[] = []
-  for (let i = 0; i < items.length; i++) {
-    if ((items[i] as Item).suggestion.id === id) moving = items[i]
-    else rest.push(items[i] as Item)
-  }
-  if (!moving) return items
-  for (let f = 0; f < followerIds.length; f++) {
-    for (let i = 0; i < rest.length; i++) {
-      if ((rest[i] as Item).suggestion.id === followerIds[f]) {
-        rest.splice(i, 0, moving)
-        return rest
-      }
-    }
-  }
-  rest.push(moving)
-  return rest
-}
