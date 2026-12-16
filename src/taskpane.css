@@ -27,3 +27,6 @@ h1 { font-size: 18px; margin: 0 0 12px 0; }
 .anchor { text-decoration: line-through; color: #8a1c1c; }
 .suggested { color: #0b5d0b; font-weight: 600; }
 .status { margin-top: 4px; font-size: 12px; color: #4b5563; }
+.suggested.italic { font-style: italic; font-weight: normal; }
+.suggested.bold { font-weight: 700; }
+.load-error { color: #8a1c1c; margin: 12px; }

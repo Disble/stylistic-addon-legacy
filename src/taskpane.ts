@@ -3,6 +3,7 @@
 import 'promise-polyfill/src/polyfill'
 import { canResolve, createFlow } from './flow'
 import type { Flow, FlowState, Item } from './flow'
+import { resolveSubtype } from './domain/subtype'
 import { createHub, readToken } from './hub'
 import type { AnalysisProfileId } from './hub'
 import { apply, documentId, documentTitle, isTrackingOn, readDocument, resolveChange, reveal } from './word'
@@ -178,10 +179,21 @@ function card(state: FlowState, item: Item): HTMLElement {
   node.appendChild(meta)
   node.appendChild(el('div', 'justification', suggestion.justification))
   const diff = el('div')
-  diff.appendChild(el('span', 'anchor', suggestion.anchor))
-  if (suggestion.type !== 'comment-only' && suggestion.suggestedText) {
+  // The card shows what happens to the anchor: struck through only when it goes away, and in the
+  // new typography, without the markdown asterisks, when the change is bold or italic.
+  const subtype = resolveSubtype(suggestion)
+  if (subtype.kind === 'replace') {
+    diff.appendChild(el('span', 'anchor', suggestion.anchor))
+    if (subtype.text) {
+      diff.appendChild(document.createTextNode(' → '))
+      diff.appendChild(el('span', 'suggested', subtype.text))
+    }
+  } else if (subtype.kind === 'comment') {
+    diff.appendChild(el('span', 'plain', suggestion.anchor))
+  } else {
+    diff.appendChild(el('span', 'plain', suggestion.anchor))
     diff.appendChild(document.createTextNode(' → '))
-    diff.appendChild(el('span', 'suggested', suggestion.suggestedText))
+    diff.appendChild(el('span', 'suggested ' + subtype.kind, suggestion.anchor))
   }
   node.appendChild(diff)
   if (item.status === 'failed') {

@@ -153,3 +153,10 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   tu documento", "1 sugerencia no se pudo aplicar" and a card per suggestion with Aceptar and Rechazar.
   Not yet done in the pane: pressing Aceptar or Rechazar, a Track Changes ON document, the real hub.
   To fix: the comment-only card strikes its anchor through, and a formatting card shows `*unique*`.
+- L12 (2026-12-16, evidence) Same Word, same stand-in hub, buttons pressed in the pane. Aceptar on the
+  replacement: revisions 4 to 2, its control and comment gone, text "The swift wolf…", card "Sugerencia
+  aceptada", `POST /feedback` `accept`. Rechazar on a fresh run: revisions 4 to 2, text back to "The quick
+  brown fox…", `POST /feedback` `reject`. Document with Track Changes on: 4 revisions by the Windows user, no
+  controls, 4 point comments, the right text, the notice about the Revisar tab and no Aceptar or Rechazar on
+  the cards. Cards now show a comment's anchor plain and a formatting change in its typography.
+  Still not run: the real hub (needs T6 and T7), a Word with only WordApi 1.1, clicking a card (`reveal`).
