@@ -243,7 +243,7 @@ export function readToken(doc: Pick<Document, 'querySelector'>): string {
   const meta = doc.querySelector('meta[name="' + TOKEN_META_NAME + '"]')
   const content = ((meta && meta.getAttribute('content')) || '').replace(/^\s+|\s+$/g, '')
   if (!content) {
-    throw new Error('Este panel no fue abierto desde Stylistic Hub: falta el token de acceso (token). Ábrelo desde el hub.')
+    throw new Error('Este panel no recibió el token de Stylistic Hub. Ábrelo desde el hub para analizar.')
   }
   return content
 }

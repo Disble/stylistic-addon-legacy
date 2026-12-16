@@ -172,9 +172,9 @@ describe('readToken', () => {
   it('throws when the tag is missing or blank', () => {
     expect(function () {
       readToken(page('<p>none</p>'))
-    }).toThrow(/token/)
+    }).toThrow(/token de Stylistic Hub/)
     expect(function () {
       readToken(page('<meta name="stylistic-hub-token" content="  ">'))
-    }).toThrow(/token/)
+    }).toThrow(/token de Stylistic Hub/)
   })
 })
