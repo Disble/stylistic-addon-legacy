@@ -3,6 +3,7 @@
 import { addressSuggestions } from './domain/address'
 import { buildAnalysisText } from './domain/analysisText'
 import { splitText } from './domain/chunker'
+import { collectSuggestions, describeFailures, describeNoSuggestionsReason, HUB_NOT_READY_MESSAGE, userMessage } from './domain/analysis'
 import { buildStylisticCommentContent } from './domain/comment'
 import { describeApplyError, PARAGRAPH_CHANGED_MESSAGE } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
@@ -72,11 +73,6 @@ function tagOf(suggestion: Suggestion): string {
   return 'stylistic:' + (suggestion.type === 'comment-only' ? 'comment-only' : 'track-change') + ':' + suggestion.id
 }
 
-function failureMessage(error: unknown): string {
-  const message = error ? (error as Error).message : ''
-  return message || 'Error desconocido'
-}
-
 export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
@@ -120,11 +116,7 @@ export function createFlow(ports: Ports): Flow {
   }
 
   function mark(paragraphs: string[], analysis: ReturnType<typeof buildAnalysisText>, result: HubAnalysis): Promise<void> {
-    const suggestions: Suggestion[] = []
-    for (let c = 0; c < result.chunks.length; c++) {
-      const chunk = result.chunks[c] as HubAnalysis['chunks'][number]
-      for (let s = 0; s < chunk.suggestions.length; s++) suggestions.push(chunk.suggestions[s] as Suggestion)
-    }
+    const suggestions: Suggestion[] = collectSuggestions(result.chunks)
     const items: Item[] = []
     const byId: { [id: string]: Item } = {}
     for (let i = 0; i < suggestions.length; i++) {
@@ -228,6 +220,9 @@ export function createFlow(ports: Ports): Flow {
         publish({ phase: 'analyzing', items: [] })
         return ports.hub
           .start(documentId, body)
+          .then(undefined, function (error: unknown) {
+            throw new Error('No se pudo iniciar el análisis: ' + (userMessage(error).replace(/^\s+|\s+$/g, '') || 'error desconocido'))
+          })
           .then(function (started) {
             analysisId = started.id
             return settle(started)
@@ -237,13 +232,10 @@ export function createFlow(ports: Ports): Flow {
               publish({ phase: 'idle', items: [] })
               return
             }
-            if (result.status === 'failed') {
-              let message = 'El análisis falló.'
-              for (let c = result.chunks.length - 1; c >= 0; c--) {
-                const error = (result.chunks[c] as { error?: string }).error
-                if (error) message = error
-              }
-              publish({ phase: 'error', message: message, items: [] })
+            // As the main add-in does: an analysis that gave suggestions is marked even when a chunk failed;
+            // one that gave none says why (the chunks' causes) or that nothing was found.
+            if (collectSuggestions(result.chunks).length === 0 && describeFailures(result.chunks).length > 0) {
+              publish({ phase: 'error', message: describeNoSuggestionsReason(describeFailures(result.chunks)), items: [] })
               return
             }
             return mark(paragraphs, analysis, result)
@@ -260,13 +252,13 @@ export function createFlow(ports: Ports): Flow {
         .status()
         .then(function (status) {
           if (!status.ready) {
-            publish({ phase: 'not-ready', message: status.reason, items: [] })
+            publish({ phase: 'not-ready', message: status.reason || HUB_NOT_READY_MESSAGE, items: [] })
             return
           }
           return run(genre)
         })
         .then(undefined, function (error: unknown) {
-          publish({ phase: 'error', message: failureMessage(error), items: [] })
+          publish({ phase: 'error', message: userMessage(error) || 'Error desconocido', items: [] })
         })
     },
     cancel: function () {

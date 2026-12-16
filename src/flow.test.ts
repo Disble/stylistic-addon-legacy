@@ -292,12 +292,73 @@ describe('analysis flow', () => {
     })
   })
 
-  it('shows the first chunk error when the analysis failed', () => {
+  it('names the failed chunk cause when the analysis failed', () => {
     const failed = analysis('failed', [{ id: '0', status: 'failed', suggestions: [], dropped: 0, error: 'boom' }])
     const s = setup({}, failed)
     return createFlow(s.ports).analyze('general').then(function () {
       expect(last(s).phase).toBe('error')
-      expect(last(s).message).toBe('boom')
+      expect(last(s).message).toBe('El análisis falló: boom')
+    })
+  })
+
+  it('joins the causes of several failed chunks when no chunk gave a suggestion', () => {
+    const failed = analysis('failed', [
+      { id: '0', status: 'failed', suggestions: [], dropped: 0, error: 'boom' },
+      { id: '1', status: 'failed', suggestions: [], dropped: 0 }
+    ])
+    const s = setup({}, failed)
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('error')
+      expect(last(s).message).toBe('El análisis falló: Fragmento 1: boom · Fragmento 2: el backend no informó la causa')
+    })
+  })
+
+  it('marks the suggestions of the chunks that worked when another chunk failed', () => {
+    const partial = analysis('partial', [
+      { id: '0', status: 'completed', suggestions: TWO, dropped: 0 },
+      { id: '1', status: 'failed', suggestions: [], dropped: 0, error: 'boom' }
+    ])
+    const s = setup({}, partial)
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('done')
+      expect(s.applied.length).toBe(2)
+    })
+  })
+
+  it('ends on the results, empty, when the analysis found nothing', () => {
+    const s = setup({}, done([]))
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('done')
+      expect(last(s).items).toEqual([])
+    })
+  })
+
+  it("says the analysis could not start, with the hub's reason", () => {
+    const s = setup()
+    s.ports.hub.start = function () { return Promise.reject(new Error('Sin modelo')) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).phase).toBe('error')
+      expect(last(s).message).toBe('No se pudo iniciar el análisis: Sin modelo')
+    })
+  })
+
+  it("falls back to the main add-in's reason when the hub gives none", () => {
+    const s = setup()
+    s.ports.hub.status = function () { return Promise.resolve({ ready: false }) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).message).toBe('El hub no puede analizar en este momento.')
+    })
+  })
+
+  it('translates the Office error codes of reading the document', () => {
+    const s = setup()
+    s.ports.readDocument = function () {
+      const error = new Error('raw') as Error & { code?: string }
+      error.code = 'AccessDenied'
+      return Promise.reject(error)
+    }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).message).toBe('El documento está protegido o es de solo lectura.')
     })
   })
 
