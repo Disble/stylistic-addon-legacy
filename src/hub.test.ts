@@ -157,6 +157,71 @@ describe('hub client', () => {
       })
   })
 
+  it('reads and saves the preferences', () => {
+    const kept = { correctionInstructions: 'vigila -mente', correctionInstructionsMaxLength: 4000 }
+    const t = hubWith(function () {
+      return reply(200, kept)
+    })
+    return t.hub
+      .preferences()
+      .then(function (read) {
+        expect(read).toEqual(kept)
+        return t.hub.savePreferences(null)
+      })
+      .then(function (saved) {
+        expect(saved).toEqual(kept)
+        expect(t.seen[0]?.method).toBe('GET')
+        expect(t.seen[0]?.url).toBe('https://hub/api/v1/preferences')
+        expect(t.seen[1]?.method).toBe('PUT')
+        expect(JSON.parse(t.seen[1]?.body as string)).toEqual({ correctionInstructions: null })
+        expect(t.seen[1]?.headers['Content-Type']).toBe('application/json')
+      })
+  })
+
+  it('rejects a preferences call with the hub status', () => {
+    const t = hubWith(function () {
+      return { status: 401, body: JSON.stringify({ detail: 'token' }) }
+    })
+    return t.hub.preferences().then(
+      function () {
+        throw new Error('should reject')
+      },
+      function (error: { status?: number; message: string }) {
+        expect(error.status).toBe(401)
+        expect(error.message).toBe('token')
+      }
+    )
+  })
+
+  it('posts an apply failure and swallows every error', () => {
+    const body = {
+      suggestionId: 's1',
+      documentId: 'd',
+      reason: 'not-found' as const,
+      stage: 'anchor' as const,
+      message: 'm',
+      addinVersion: '0.1.0',
+      host: { platform: 'PC', version: '16.0' }
+    }
+    const ok = hubWith(function () {
+      return reply(202, {})
+    })
+    const gone = hubWith(function () {
+      return reply(404, { detail: 'no route' })
+    })
+    return ok.hub
+      .reportApplyFailure(body)
+      .then(function () {
+        expect(ok.seen[0]?.method).toBe('POST')
+        expect(ok.seen[0]?.url).toBe('https://hub/api/v1/diagnostics/apply-failures')
+        expect(JSON.parse(ok.seen[0]?.body as string)).toEqual(body)
+        return gone.hub.reportApplyFailure(body)
+      })
+      .then(function (result) {
+        expect(result).toBeUndefined()
+      })
+  })
+
   it('posts cancel and feedback', () => {
     const t = hubWith(function () {
       return reply(200, analysis)

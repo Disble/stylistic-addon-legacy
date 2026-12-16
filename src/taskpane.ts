@@ -7,7 +7,9 @@ import { failureDetail, failureHeadline } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import { createHub, readToken } from './hub'
 import type { AnalysisProfileId } from './hub'
-import { apply, documentId, documentTitle, isTrackingOn, readDocument, readSelection, resolveChange, reveal } from './word'
+import { createLocalPreferences } from './domain/preferences'
+import { ADDIN_VERSION } from './version'
+import { apply, documentId, documentTitle, hostInfo, isTrackingOn, preferenceStorage, readDocument, readSelection, resolveChange, reveal } from './word'
 
 // Strings below come from the main add-in's components, except those marked "own".
 const PROFILES: { id: AnalysisProfileId; label: string }[] = [
@@ -63,6 +65,14 @@ function ensureFlow(): Flow {
     hub: hub,
     readDocument: readDocument,
     readSelection: readSelection,
+    settings: function () {
+      const prefs = createLocalPreferences(preferenceStorage())
+      return { insertWordComments: prefs.insertWordComments(), reportApplyFailures: prefs.reportApplyFailures() }
+    },
+    diagnostics: function () {
+      const host = hostInfo()
+      return { addinVersion: ADDIN_VERSION, platform: host.platform, version: host.version }
+    },
     documentId: documentId,
     documentTitle: documentTitle,
     isTrackingOn: isTrackingOn,

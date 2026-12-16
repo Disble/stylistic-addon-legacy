@@ -8,6 +8,7 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "types": ["office-js"]
   },
   "include": ["src", "lib", "e2e"]

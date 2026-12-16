@@ -53,7 +53,7 @@ export interface HubAnalysis {
 }
 
 export interface HttpRequest {
-  method: 'GET' | 'POST'
+  method: 'GET' | 'POST' | 'PUT'
   url: string
   headers: { [name: string]: string }
   body?: string
@@ -62,6 +62,24 @@ export interface HttpRequest {
 export interface HttpResponse {
   status: number
   body: string
+}
+
+/** `GET` and `PUT /preferences`: the hub's copy of what the user keeps across documents. */
+export interface UserPreferences {
+  correctionInstructions: string | null
+  correctionInstructionsMaxLength: number
+}
+
+/** `POST /diagnostics/apply-failures` request body. */
+export interface ApplyFailureBody {
+  suggestionId: string
+  documentId: string
+  reason: 'not-found' | 'covered-by-existing-cc' | 'command-error'
+  stage: 'context' | 'anchor' | 'unknown'
+  message: string
+  appliedBefore?: string[]
+  addinVersion: string
+  host: { platform: string; version: string }
 }
 
 export type RequestFn = (request: HttpRequest) => Promise<HttpResponse>
@@ -85,6 +103,12 @@ export interface Hub {
   cancel(analysisId: string): Promise<void>
   /** The author's comment is trimmed and left out when empty; the contract allows 4000 characters. */
   feedback(suggestionId: string, action: 'accept' | 'reject', comment?: string): Promise<void>
+  /** Reads the user's preferences. Needs the `preferences` scope. */
+  preferences(): Promise<UserPreferences>
+  /** Saves the correction instructions (null clears them) and returns what the hub kept. */
+  savePreferences(correctionInstructions: string | null): Promise<UserPreferences>
+  /** Posts one apply failure to the hub's diagnostics log. Needs the `diagnostics` scope. Never rejects. */
+  reportApplyFailure(body: ApplyFailureBody): Promise<void>
 }
 
 export interface HubOptions {
@@ -161,7 +185,7 @@ export function createHub(options: HubOptions): Hub {
   const send = options.request || xhrRequest
   const wait = options.wait || sleep
 
-  function call<T>(method: 'GET' | 'POST', path: string, payload?: unknown): Promise<T> {
+  function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, payload?: unknown): Promise<T> {
     const headers: { [name: string]: string } = {
       Authorization: 'Bearer ' + options.token,
       Accept: 'application/json'
@@ -230,6 +254,23 @@ export function createHub(options: HubOptions): Hub {
       return call<HubAnalysis>('POST', '/analyses/' + encodeURIComponent(analysisId) + '/cancel').then(function () {
         return undefined
       })
+    },
+    preferences: function () {
+      return call<UserPreferences>('GET', '/preferences')
+    },
+    savePreferences: function (correctionInstructions) {
+      return call<UserPreferences>('PUT', '/preferences', { correctionInstructions: correctionInstructions })
+    },
+    reportApplyFailure: function (body) {
+      // Fire and forget: a hub without the route (404) or a transport error must never reach the user.
+      return call<unknown>('POST', '/diagnostics/apply-failures', body).then(
+        function () {
+          return undefined
+        },
+        function () {
+          return undefined
+        }
+      )
     },
     feedback: function (suggestionId, action, comment) {
       const body: { suggestionId: string; action: string; comment?: string } = { suggestionId: suggestionId, action: action }

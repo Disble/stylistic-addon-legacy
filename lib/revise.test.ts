@@ -93,6 +93,17 @@ describe('commentOn', () => {
   })
 })
 
+describe('commentOn without a comment', () => {
+  it('writes the control alone: no comment marks, no comments part', () => {
+    const out = commentOn(fixture('range-bold'), undefined, { ...meta, tag: 'stylistic:comment-only:c1' })
+    expect(out).toContain('stylistic:comment-only:c1')
+    expect(out).toContain('quick ')
+    expect(out).not.toContain('commentRange')
+    expect(out).not.toContain('commentReference')
+    expect(out).not.toContain('comments.xml')
+  })
+})
+
 describe('UnsupportedContent', () => {
   it('rejects a content control and names the element', () => {
     let error: unknown

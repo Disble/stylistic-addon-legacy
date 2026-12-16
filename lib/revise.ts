@@ -226,7 +226,8 @@ export function formatTracked(rangeOoxml: string, format: 'bold' | 'italic', met
   return wrapComment(out, comment, meta)
 }
 
-export function commentOn(rangeOoxml: string, comment: string, meta: Meta): string {
+/** Tags the range under its control and, when `comment` is given, comments it; without one only the control is written. */
+export function commentOn(rangeOoxml: string, comment: string | undefined, meta: Meta): string {
   const items = singleParagraph(rangeOoxml)
   let content = ''
   for (let i = 0; i < items.length; i++) {

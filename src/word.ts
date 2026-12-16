@@ -57,7 +57,7 @@ export function readParagraphs(): Promise<string[]> {
 
 function rewrite(ooxml: string, change: Change, meta: Meta): string {
   if (change.kind === 'replace') return replaceTracked(ooxml, change.text || '', meta, change.comment)
-  if (change.kind === 'comment') return commentOn(ooxml, change.comment || '', meta)
+  if (change.kind === 'comment') return commentOn(ooxml, change.comment, meta)
   return formatTracked(ooxml, change.kind, meta, change.comment)
 }
 
@@ -213,6 +213,56 @@ export function readSelection(): Promise<{ first: number; count: number } | unde
       })
     })
   })
+}
+
+/** The Word that takes an apply-failure report: Office's own diagnostics, or unknown labels when it is not ready. */
+export function hostInfo(): { platform: string; version: string } {
+  try {
+    const diagnostics = Office.context.diagnostics
+    return { platform: String(diagnostics.platform), version: String(diagnostics.version) }
+  } catch (error) {
+    return { platform: 'unknown', version: 'unknown' }
+  }
+}
+
+/**
+ * Where the per-user preferences are kept. The main add-in uses OfficeRuntime.storage, which needs the shared
+ * runtime Word 2016 does not have; here it is the webview's localStorage, and the Office document settings when
+ * that is blocked (then the choice is per document).
+ */
+export function preferenceStorage(): { get(key: string): string | undefined; set(key: string, value: string): void } {
+  function local(): Storage | undefined {
+    try {
+      const storage = window.localStorage
+      storage.setItem('stylistic.probe', '1')
+      storage.removeItem('stylistic.probe')
+      return storage
+    } catch (error) {
+      return undefined
+    }
+  }
+  return {
+    get: function (key) {
+      const storage = local()
+      if (storage) {
+        const value = storage.getItem(key)
+        return value === null ? undefined : value
+      }
+      const saved = Office.context.document.settings.get(key)
+      return typeof saved === 'string' ? saved : undefined
+    },
+    set: function (key, value) {
+      const storage = local()
+      if (storage) {
+        storage.setItem(key, value)
+        return
+      }
+      Office.context.document.settings.set(key, value)
+      Office.context.document.settings.saveAsync(function () {
+        // A failed save leaves the value for this session only; there is nothing else to do about it.
+      })
+    }
+  }
 }
 
 const DOCUMENT_UUID_KEY = 'stylistic.document.uuid.v1'

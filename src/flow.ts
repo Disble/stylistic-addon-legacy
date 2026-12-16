@@ -5,6 +5,8 @@ import { buildAnalysisText } from './domain/analysisText'
 import { splitText } from './domain/chunker'
 import { collectSuggestions, describeFailures, describeNoSuggestionsReason, HUB_NOT_READY_MESSAGE, userMessage } from './domain/analysis'
 import { buildStylisticCommentContent } from './domain/comment'
+import { buildApplyFailureBody } from './domain/diagnostics'
+import type { DiagnosticsContext } from './domain/diagnostics'
 import { describeApplyError, PARAGRAPH_CHANGED_MESSAGE } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import type { Suggestion } from './domain/suggestion'
@@ -52,6 +54,10 @@ export interface FlowState {
 export interface Ports {
   hub: Hub
   readDocument(): Promise<{ text: string; indented: boolean }[]>
+  /** The user's two switches, read when they are needed so a change in the settings applies at once. */
+  settings(): { insertWordComments: boolean; reportApplyFailures: boolean }
+  /** The add-in and Word versions an apply-failure report carries. */
+  diagnostics(): DiagnosticsContext
   /** The body paragraphs a non-blank selection touches, or undefined when nothing is selected. */
   readSelection(): Promise<{ first: number; count: number } | undefined>
   documentId(): Promise<string>
@@ -89,7 +95,7 @@ export function createFlow(ports: Ports): Flow {
   let analysisId: string | undefined
   let selection = false
   /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
-  let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText>; offset: number } | undefined
+  let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText>; offset: number; documentId: string } | undefined
 
   function publish(next: FlowState): void {
     state = next
@@ -132,7 +138,32 @@ export function createFlow(ports: Ports): Flow {
   }
 
   /** `offset` is the document index of the first paragraph that was analysed: placements count from it. */
-  function mark(paragraphs: string[], analysis: ReturnType<typeof buildAnalysisText>, offset: number, result: HubAnalysis): Promise<void> {
+  /** Tells the hub's diagnostics log about the suggestions that did not reach the document, if the user lets it. */
+  function reportFailures(documentId: string, items: Item[], appliedBefore: { [id: string]: string[] }): void {
+    if (!ports.settings().reportApplyFailures) return
+    const context = ports.diagnostics()
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i] as Item
+      if (item.status !== 'failed') continue
+      const body = buildApplyFailureBody(
+        { suggestionId: item.suggestion.id, reason: item.reason || '', stage: item.stage, message: item.message || '', appliedBefore: appliedBefore[item.suggestion.id] },
+        documentId,
+        context
+      )
+      if (body) void ports.hub.reportApplyFailure(body)
+    }
+  }
+
+  /** `offset` is the document index of the first paragraph that was analysed: placements count from it. */
+  function mark(
+    paragraphs: string[],
+    analysis: ReturnType<typeof buildAnalysisText>,
+    offset: number,
+    documentId: string,
+    result: HubAnalysis
+  ): Promise<void> {
+    const appliedBefore: { [id: string]: string[] } = {}
+    const applied: string[] = []
     const suggestions: Suggestion[] = collectSuggestions(result.chunks)
     const items: Item[] = []
     const byId: { [id: string]: Item } = {}
@@ -170,6 +201,7 @@ export function createFlow(ports: Ports): Flow {
     publish(state)
     if (work.length === 0) {
       publish({ phase: 'done', items: items })
+      reportFailures(documentId, items, appliedBefore)
       return Promise.resolve()
     }
 
@@ -186,20 +218,22 @@ export function createFlow(ports: Ports): Flow {
               item.status = 'failed'
               item.reason = 'paragraph-changed'
               item.message = PARAGRAPH_CHANGED_MESSAGE
+              appliedBefore[item.suggestion.id] = applied.slice()
               publish(state)
               return
             }
             const subtype = resolveSubtype(item.suggestion)
             const change: Change = {
               kind: subtype.kind,
-              comment: buildStylisticCommentContent(item.suggestion.category, item.suggestion.justification),
               tag: item.tag
             }
+            if (ports.settings().insertWordComments) change.comment = buildStylisticCommentContent(item.suggestion.category, item.suggestion.justification)
             if (subtype.kind === 'replace') change.text = subtype.text
             const meta: Meta = { author: AUTHOR, date: ports.now().toISOString() }
             return ports.apply(item.target as Target, change, meta, tracked).then(
               function () {
                 item.status = 'marked'
+                applied.push(item.suggestion.id)
                 publish(state)
               },
               function (error: Error) {
@@ -207,6 +241,7 @@ export function createFlow(ports: Ports): Flow {
                 const described = describeApplyError(error)
                 item.reason = described.reason
                 item.message = described.message
+                appliedBefore[item.suggestion.id] = applied.slice()
                 publish(state)
               }
             )
@@ -215,6 +250,7 @@ export function createFlow(ports: Ports): Flow {
         return chain.then(function () {
           state.phase = 'done'
           publish(state)
+          reportFailures(documentId, items, appliedBefore)
         })
       })
     })
@@ -234,7 +270,7 @@ export function createFlow(ports: Ports): Flow {
           publish({ phase: 'error', message: describeNoSuggestionsReason(describeFailures(result.chunks)), items: [] })
           return
         }
-        return mark(kept.paragraphs, kept.analysis, kept.offset, result)
+        return mark(kept.paragraphs, kept.analysis, kept.offset, kept.documentId, result)
       },
       function (error: unknown) {
         publish({ phase: 'error', message: failedMessage.replace('{message}', userMessage(error)), retry: 'query', items: [] })
@@ -278,7 +314,7 @@ export function createFlow(ports: Ports): Flow {
         })
         .then(function (started) {
           analysisId = started.id
-          retained = { id: started.id, paragraphs: paragraphs, analysis: analysis, offset: offset }
+          retained = { id: started.id, paragraphs: paragraphs, analysis: analysis, offset: offset, documentId: documentId }
           return conclude(retained, started, POLL_FAILED_MESSAGE)
         })
     })

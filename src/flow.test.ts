@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFlow } from './flow'
 import type { FlowState, Ports } from './flow'
-import type { HubAnalysis, HubChunk, HubSuggestion } from './hub'
+import type { ApplyFailureBody, HubAnalysis, HubChunk, HubSuggestion } from './hub'
 import { TargetNotFound } from './word'
 
 const PARAGRAPHS = ['El perro corre rápido y muy rápido.', 'Segunda frase.']
@@ -39,6 +39,8 @@ interface Setup {
   calls: string[]
   applied: { target: unknown; change: unknown; meta: unknown; tracked: boolean }[]
   waits: number[]
+  reports: ApplyFailureBody[]
+  switches: { insertWordComments: boolean; reportApplyFailures: boolean }
 }
 
 function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), docs: string[][] = [PARAGRAPHS]): Setup {
@@ -46,6 +48,8 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
   const calls: string[] = []
   const applied: Setup['applied'] = []
   const waits: number[] = []
+  const reports: ApplyFailureBody[] = []
+  const switches = { insertWordComments: true, reportApplyFailures: true }
   let reads = 0
   const ports: Ports = {
     hub: {
@@ -68,12 +72,28 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
       feedback: function (id, action, comment) {
         calls.push('feedback ' + id + ' ' + action + (comment !== undefined ? ' ' + comment : ''))
         return Promise.resolve()
+      },
+      preferences: function () {
+        return Promise.resolve({ correctionInstructions: null, correctionInstructionsMaxLength: 4000 })
+      },
+      savePreferences: function () {
+        return Promise.resolve({ correctionInstructions: null, correctionInstructionsMaxLength: 4000 })
+      },
+      reportApplyFailure: function (body) {
+        reports.push(body)
+        return Promise.resolve()
       }
     },
     readDocument: function () {
       const texts = docs[Math.min(reads, docs.length - 1)] as string[]
       reads++
       return Promise.resolve(texts.map(function (text) { return { text: text, indented: false } }))
+    },
+    settings: function () {
+      return switches
+    },
+    diagnostics: function () {
+      return { addinVersion: '0.1.0', platform: 'PC', version: '16.0' }
     },
     readSelection: function () {
       return Promise.resolve(undefined)
@@ -112,7 +132,7 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
     }
   }
   for (const key in overrides) (ports as unknown as Record<string, unknown>)[key] = (overrides as Record<string, unknown>)[key]
-  return { ports: ports, states: states, calls: calls, applied: applied, waits: waits }
+  return { ports: ports, states: states, calls: calls, applied: applied, waits: waits, reports: reports, switches: switches }
 }
 
 function last(s: Setup): FlowState {
@@ -127,7 +147,10 @@ describe('analysis flow', () => {
         start: function () { throw new Error('no') },
         poll: function () { throw new Error('no') },
         cancel: function () { throw new Error('no') },
-        feedback: function () { throw new Error('no') }
+        feedback: function () { throw new Error('no') },
+        preferences: function () { throw new Error('no') },
+        savePreferences: function () { throw new Error('no') },
+        reportApplyFailure: function () { throw new Error('no') }
       }
     })
     return createFlow(s.ports).analyze('general').then(function () {
@@ -478,6 +501,52 @@ describe('analysis flow', () => {
       return flow.analyze('general')
     }).then(function () {
       expect(last(s).selection).toBeUndefined()
+    })
+  })
+
+  it('leaves the comment out of every change when the user turned comments off', () => {
+    const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('c1', 'Segunda frase.', 'Segunda')]))
+    s.switches.insertWordComments = false
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.applied.length).toBe(2)
+      expect(s.applied[0]?.change).toEqual({ kind: 'replace', text: 'gato', tag: 'stylistic:track-change:s1' })
+      expect(s.applied[1]?.change).toEqual({ kind: 'comment', tag: 'stylistic:comment-only:c1' })
+      expect(last(s).items.map(function (i) { return i.status })).toEqual(['marked', 'marked'])
+    })
+  })
+
+  function failing(): Setup {
+    const s = setup({}, done([suggestion('f1', 'no está', 'no', 'x'), TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    s.ports.apply = function (target) {
+      return target.text === 'perro' ? Promise.reject(new TargetNotFound('gone')) : Promise.resolve()
+    }
+    return s
+  }
+
+  it('reports to the hub the suggestions that failed, with the stage and the ids marked before', () => {
+    const s = failing()
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.reports.map(function (r) { return r.suggestionId + ':' + r.reason + ':' + r.stage })).toEqual(['f1:not-found:context', 's1:not-found:unknown'])
+      expect(s.reports[0]?.appliedBefore).toBeUndefined()
+      expect(s.reports[1]?.appliedBefore).toEqual(['s2'])
+      expect(s.reports[1]?.documentId).toBe('11111111-1111-4111-8111-111111111111')
+      expect(s.reports[1]?.host).toEqual({ platform: 'PC', version: '16.0' })
+    })
+  })
+
+  it('reports nothing when the user turned the report off', () => {
+    const s = failing()
+    s.switches.reportApplyFailures = false
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.reports).toEqual([])
+    })
+  })
+
+  it('does not report a conflict between two suggestions', () => {
+    const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('c2', 'El perro corre rápido', 'perro corre', 'x')]))
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).items[1]?.reason).toBe('conflict')
+      expect(s.reports).toEqual([])
     })
   })
 
