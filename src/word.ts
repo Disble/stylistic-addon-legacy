@@ -404,3 +404,22 @@ export function listControlTags(): Promise<string[]> {
     })
   })
 }
+
+/**
+ * Calls back with the selected text now and whenever the selection changes (the preview of the main add-in).
+ * Office's Common API, not WordApi, so it needs nothing above 1.1. Written, needs Word.
+ */
+export function watchSelection(callback: (text: string) => void): void {
+  function read(): void {
+    Office.context.document.getSelectedDataAsync(Office.CoercionType.Text, function (result) {
+      callback(result.status === Office.AsyncResultStatus.Succeeded && typeof result.value === 'string' ? result.value : '')
+    })
+  }
+  try {
+    Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, read, function () {
+      read()
+    })
+  } catch (error) {
+    // Without the event the preview simply never shows.
+  }
+}

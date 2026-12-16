@@ -146,6 +146,8 @@ export function createFlow(ports: Ports): Flow {
   let profile: string | undefined
   let chunkErrors = 0
   let fresh = false
+  /** The user cancelled while the changes were being marked: the ones already in the document stay. */
+  let stopMarking = false
   let marking: { current: Suggestion; total: number } | undefined
   let ledger: LedgerEntry[] = []
   let ledgerBlocked = false
@@ -306,6 +308,7 @@ export function createFlow(ports: Ports): Flow {
         let chain: Promise<void> = Promise.resolve()
         work.forEach(function (entry) {
           chain = chain.then(function () {
+            if (stopMarking) return
             const item = entry.item
             marking = { current: item.suggestion, total: work.length }
             publish(state)
@@ -344,6 +347,10 @@ export function createFlow(ports: Ports): Flow {
           })
         })
         return chain.then(function () {
+          if (stopMarking) {
+            for (let i = items.length - 1; i >= 0; i--) if ((items[i] as Item).status === 'pending') items.splice(i, 1)
+            state.items = items
+          }
           state.phase = 'done'
           publish(state)
           reportFailures(documentId, items, appliedBefore)
@@ -422,6 +429,7 @@ export function createFlow(ports: Ports): Flow {
       analysisId = undefined
       retained = undefined
       selection = false
+      stopMarking = false
       publish({ phase: 'checking', items: [] })
       return ports.hub
         .status()
@@ -506,6 +514,10 @@ export function createFlow(ports: Ports): Flow {
         })
     },
     cancel: function () {
+      if (state.phase === 'marking') {
+        stopMarking = true
+        return Promise.resolve()
+      }
       if (!analysisId) return Promise.resolve()
       return ports.hub.cancel(analysisId)
     },

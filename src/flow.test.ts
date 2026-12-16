@@ -592,6 +592,24 @@ describe('analysis flow', () => {
     })
   })
 
+  it('stops marking when the user cancels, and keeps the changes already in the document', () => {
+    const s = setup({}, done([TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    const flow = createFlow(s.ports)
+    const original = s.ports.apply
+    s.ports.apply = function (target, change, meta, tracked) {
+      return original(target, change, meta, tracked).then(function () {
+        return flow.cancel()
+      })
+    }
+    return flow.analyze('general').then(function () {
+      expect(s.applied.length).toBe(1)
+      expect(last(s).phase).toBe('done')
+      expect(last(s).items.map(function (i) { return i.suggestion.id + ':' + i.status })).toEqual(['s2:marked'])
+      expect(s.calls).not.toContain('cancel')
+      expect(JSON.parse(s.ledger.text as string).entries.length).toBe(1)
+    })
+  })
+
   describe('review memory', () => {
     function review(s: Setup): Promise<void> {
       return createFlow(s.ports).analyze('general')
