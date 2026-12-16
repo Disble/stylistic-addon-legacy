@@ -170,3 +170,13 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   a GitHub release; `x.y.z-beta.N` goes to the beta channel and becomes manifest version `x.y.z.N`. The packer
   ran locally with a throwaway key (39,596-byte zip). Blocked on the signing key: the repository needs the
   `STYLISTIC_COMPONENT_KEY` secret, which only the user holds. After the release: the hub's catalog entry.
+- L14 (2026-12-16, user requirement, verbatim) "busca la máxima paridad posible entre addon legacy y addon en
+  features y UI/UX. Sé que pueden hacer algunos trucos con IE11 entre css y js." T8 is reopened as the parity
+  task: an inventory of the main add-in's features and screens against this one (`odd/parity.md`), then each
+  gap closed or recorded as impossible on WordApi 1.1 with the reason.
+- L15 (2026-12-16) Signing: the first secret the user set was an encrypted key, so the release run failed with
+  "Passphrase required for encrypted key". Component keys exist only as GitHub secrets (hub docs/keys.md), so
+  the hub's key list got a new publisher instead: `update-key-list.ps1 -Rotate stylistic-addon-legacy` (run by
+  the user) added key `15a3b5ea4a1bd14f`, scope `stylistic-addon-legacy`, list version 2, and set this
+  repository's secret; hub PR #97 publishes the list. The catalog entry's publisher is `stylistic-addon-legacy`.
+  Pushes do not start workflows in this repository (cause unknown); both have `workflow_dispatch`.
