@@ -206,3 +206,5 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   Word module from those declarations (hub: odd/tasks/legacy-word-module.md S1). The user: "también
   necesitamos un patrón tipo strategy para solo cambiar el plugin de addon". Consequence: a document's review
   kept by this add-in is not seen by the main add-in after a Word upgrade (settings are per add-in id).
+- L20 (2026-12-16, user) "Confirmo, pública la estable del addon legacy". 0.1.0 released as stable: with only a
+  beta, a hub on the stable channel offered nothing to a Word 2016 ("Download: Not offered").
