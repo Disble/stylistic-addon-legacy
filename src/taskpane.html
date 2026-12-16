@@ -5,10 +5,21 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <title>Stylistic</title>
 <link rel="stylesheet" href="taskpane.css">
+<script>
+// A script that fails must say so in the pane: a blank pane tells the user nothing.
+window.onerror = function (message, source, line) {
+  var app = document.getElementById('app') || document.body || document.documentElement
+  var note = document.createElement('p')
+  note.className = 'load-error'
+  note.appendChild(document.createTextNode('Stylistic no pudo iniciarse: ' + message + ' (' + String(source).split('/').pop() + ':' + line + ')'))
+  app.appendChild(note)
+}
+</script>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<script src="taskpane.js"></script>
 </head>
 <body>
 <div id="app"></div>
+<!-- After the page: the script reads #app and the token the hub writes at the end of the head. -->
+<script src="taskpane.js"></script>
 </body>
 </html>

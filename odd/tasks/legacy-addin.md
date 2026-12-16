@@ -34,7 +34,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [x] T4 (S4) List tracked changes; accept or reject one. delegated (context backstop). Proof L9 (c), Track Changes off only.
 - [x] T4b (S2, S3) Track Changes ON: mark through Word itself (insertText, font), found by L9 (d). inline. Proof L10.
 - [ ] T4c (S2) Targets inside a tracked insertion, found by L9 (e). inline.
-- [ ] T5 (S1, S5) Task pane: hub client over XMLHttpRequest, analyze, poll, mark, results list. inline.
+- [x] T5 (S1, S5) Task pane: hub client over XMLHttpRequest, analyze, poll, mark, results list. delegated (context backstop). Proof L11; buttons and the real hub still to run.
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
@@ -141,3 +141,15 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   user's own in Word, cannot be found again by tag, and are accepted or rejected in Word's Review tab only.
   With it off the same run left 4 revisions by Stylistic and, after one accept and two rejects, 0 revisions
   and the original text back, spaces included.
+- L11 (2026-12-16, evidence) The built task pane in the same Word 2016, served by a stand-in hub with five
+  fixed suggestions. First open: blank pane, because `taskpane.js` ran in the head before `#app` existed (and
+  before the token the hub writes at the end of the head); the script now loads at the end of the body and a
+  script error is written into the pane. First Analyze: stopped with a clear message and no change, because
+  Word ends the body package with one empty paragraph the document does not have; `readDocument` drops it.
+  Then the whole flow ran: `GET /status` twice, `POST /documents/{uuid}/analyses` with bearer token, genre
+  `narrativa-literaria`, one chunk and title `run`, `GET /analyses/a1`; Word counted 4 revisions by Stylistic
+  (delete and insert, a formatting change, a deletion ending in a space), 4 comments in the
+  `[category]\njustification` shape, 4 tagged controls, the right text; the pane showed "4 cambios marcados en
+  tu documento", "1 sugerencia no se pudo aplicar" and a card per suggestion with Aceptar and Rechazar.
+  Not yet done in the pane: pressing Aceptar or Rechazar, a Track Changes ON document, the real hub.
+  To fix: the comment-only card strikes its anchor through, and a formatting card shows `*unique*`.

@@ -145,6 +145,8 @@ export function readDocument(): Promise<{ text: string; indented: boolean }[]> {
     context.load(all, 'firstLineIndent,leftIndent,style')
     return context.sync().then(function () {
       const found = paragraphs(ooxml.value)
+      // Word ends the body package with one empty paragraph the document does not have (seen in Word 16.0.9126).
+      if (found.length === all.items.length + 1 && (found[found.length - 1] as { text: string }).text === '') found.pop()
       if (found.length !== all.items.length) {
         throw new Error('El documento tiene contenido que esta versión no puede ubicar con seguridad (' + found.length + ' párrafos leídos, ' + all.items.length + ' en Word).')
       }
