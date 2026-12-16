@@ -75,6 +75,9 @@ function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), 
       reads++
       return Promise.resolve(texts.map(function (text) { return { text: text, indented: false } }))
     },
+    readSelection: function () {
+      return Promise.resolve(undefined)
+    },
     documentId: function () {
       return Promise.resolve('11111111-1111-4111-8111-111111111111')
     },
@@ -419,6 +422,62 @@ describe('analysis flow', () => {
     const s = setup()
     return createFlow(s.ports).retryQuery().then(function () {
       expect(s.states.length).toBe(0)
+    })
+  })
+
+  it('analyses only the paragraphs of the selection and places the changes by document paragraph', () => {
+    const sent: string[] = []
+    const s = setup({}, done([suggestion('s1', 'Segunda frase.', 'Segunda', 'Tercera')]), [['Primera frase.', 'Segunda frase.', 'Tercera frase.']])
+    s.ports.readSelection = function () { return Promise.resolve({ first: 1, count: 1 }) }
+    s.ports.hub.start = function (id, body) {
+      sent.push(body.chunks.map(function (c) { return c.text }).join('|'))
+      return Promise.resolve(done([suggestion('s1', 'Segunda frase.', 'Segunda', 'Tercera')]))
+    }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(sent).toEqual(['Segunda frase.'])
+      expect(s.applied[0]?.target).toEqual({ paragraph: 1, text: 'Segunda', occurrence: 0, occurrences: 1 })
+      expect(last(s).selection).toBe(true)
+      expect(last(s).items[0]?.status).toBe('marked')
+    })
+  })
+
+  it('does not find a suggestion whose context lies outside the selection', () => {
+    const s = setup({}, done([suggestion('s1', 'Primera frase.', 'Primera', 'Cuarta')]), [['Primera frase.', 'Segunda frase.']])
+    s.ports.readSelection = function () { return Promise.resolve({ first: 1, count: 1 }) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.applied.length).toBe(0)
+      expect(last(s).items[0]?.reason).toBe('not-found')
+    })
+  })
+
+  it('guards a selection paragraph against a change made while the analysis ran', () => {
+    const s = setup({}, done([suggestion('s1', 'Segunda frase.', 'Segunda', 'Tercera')]), [['A.', 'Segunda frase.'], ['A.', 'Segunda cambiada.']])
+    s.ports.readSelection = function () { return Promise.resolve({ first: 1, count: 1 }) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(s.applied.length).toBe(0)
+      expect(last(s).items[0]?.reason).toBe('paragraph-changed')
+    })
+  })
+
+  it('says the document is empty when the selection holds only blank paragraphs', () => {
+    const s = setup({}, done([]), [['Texto.', '', '']])
+    s.ports.readSelection = function () { return Promise.resolve({ first: 1, count: 2 }) }
+    return createFlow(s.ports).analyze('general').then(function () {
+      expect(last(s).message).toBe('El documento está vacío. Escribe algo primero.')
+    })
+  })
+
+  it('covers the whole document again on the next analysis', () => {
+    const s = setup()
+    let scope: { first: number; count: number } | undefined = { first: 1, count: 1 }
+    s.ports.readSelection = function () { return Promise.resolve(scope) }
+    const flow = createFlow(s.ports)
+    return flow.analyze('general').then(function () {
+      expect(last(s).selection).toBe(true)
+      scope = undefined
+      return flow.analyze('general')
+    }).then(function () {
+      expect(last(s).selection).toBeUndefined()
     })
   })
 

@@ -44,12 +44,16 @@ export interface FlowState {
   retry?: 'query'
   /** Whether Track Changes was on when the changes were marked. */
   tracked?: boolean
+  /** Whether the analysis covers the selection and not the whole document. */
+  selection?: boolean
   items: Item[]
 }
 
 export interface Ports {
   hub: Hub
   readDocument(): Promise<{ text: string; indented: boolean }[]>
+  /** The body paragraphs a non-blank selection touches, or undefined when nothing is selected. */
+  readSelection(): Promise<{ first: number; count: number } | undefined>
   documentId(): Promise<string>
   documentTitle(): string | undefined
   isTrackingOn(): Promise<boolean>
@@ -83,8 +87,9 @@ function tagOf(suggestion: Suggestion): string {
 export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
+  let selection = false
   /** What a retried query needs of the run it asks for: the text that was sent and where it sat. */
-  let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText> } | undefined
+  let retained: { id: string; paragraphs: string[]; analysis: ReturnType<typeof buildAnalysisText>; offset: number } | undefined
 
   function publish(next: FlowState): void {
     state = next
@@ -102,6 +107,7 @@ export function createFlow(ports: Ports): Flow {
     if (state.message !== undefined) copy.message = state.message
     if (state.progress) copy.progress = state.progress
     if (state.retry) copy.retry = state.retry
+    if (selection) copy.selection = true
     if (state.tracked !== undefined) copy.tracked = state.tracked
     ports.onState(copy)
   }
@@ -125,7 +131,8 @@ export function createFlow(ports: Ports): Flow {
       .then(settle)
   }
 
-  function mark(paragraphs: string[], analysis: ReturnType<typeof buildAnalysisText>, result: HubAnalysis): Promise<void> {
+  /** `offset` is the document index of the first paragraph that was analysed: placements count from it. */
+  function mark(paragraphs: string[], analysis: ReturnType<typeof buildAnalysisText>, offset: number, result: HubAnalysis): Promise<void> {
     const suggestions: Suggestion[] = collectSuggestions(result.chunks)
     const items: Item[] = []
     const byId: { [id: string]: Item } = {}
@@ -149,12 +156,12 @@ export function createFlow(ports: Ports): Flow {
       const placement = addressed.placed[p] as (typeof addressed.placed)[number]
       const item = byId[placement.suggestionId] as Item
       item.target = {
-        paragraph: placement.paragraph,
+        paragraph: placement.paragraph + offset,
         text: placement.targetText,
         occurrence: placement.occurrence,
         occurrences: placement.occurrences
       }
-      work.push({ item: item, paragraph: placement.paragraph, offset: placement.offset })
+      work.push({ item: item, paragraph: placement.paragraph + offset, offset: placement.offset })
     }
     work.sort(function (a, b) {
       return a.paragraph !== b.paragraph ? a.paragraph - b.paragraph : b.offset - a.offset
@@ -227,7 +234,7 @@ export function createFlow(ports: Ports): Flow {
           publish({ phase: 'error', message: describeNoSuggestionsReason(describeFailures(result.chunks)), items: [] })
           return
         }
-        return mark(kept.paragraphs, kept.analysis, result)
+        return mark(kept.paragraphs, kept.analysis, kept.offset, result)
       },
       function (error: unknown) {
         publish({ phase: 'error', message: failedMessage.replace('{message}', userMessage(error)), retry: 'query', items: [] })
@@ -237,30 +244,43 @@ export function createFlow(ports: Ports): Flow {
 
   function run(genre: AnalysisProfileId): Promise<void> {
     return ports.readDocument().then(function (source) {
-      const analysis = buildAnalysisText(source)
-      const chunks = splitText(analysis.text)
-      if (chunks.length === 0) {
-        publish({ phase: 'error', message: EMPTY_DOCUMENT_MESSAGE, items: [] })
-        return
-      }
-      const paragraphs: string[] = []
-      for (let i = 0; i < source.length; i++) paragraphs.push((source[i] as { text: string }).text)
-      return ports.documentId().then(function (documentId) {
-        const body: { genre: AnalysisProfileId; title?: string; chunks: { id: string; text: string }[] } = { genre: genre, chunks: chunks }
-        const title = ports.documentTitle()
-        if (title !== undefined) body.title = title
-        publish({ phase: 'analyzing', items: [] })
-        return ports.hub
-          .start(documentId, body)
-          .then(undefined, function (error: unknown) {
-            throw new Error('No se pudo iniciar el análisis: ' + (userMessage(error).replace(/^\s+|\s+$/g, '') || 'error desconocido'))
-          })
-          .then(function (started) {
-            analysisId = started.id
-            retained = { id: started.id, paragraphs: paragraphs, analysis: analysis }
-            return conclude(retained, started, POLL_FAILED_MESSAGE)
-          })
+      return ports.readSelection().then(function (scope) {
+        return analyse(genre, source, scope)
       })
+    })
+  }
+
+  /** Sends the analysed text (the whole body or the selection's paragraphs) and follows the run to its end. */
+  function analyse(
+    genre: AnalysisProfileId,
+    source: { text: string; indented: boolean }[],
+    scope: { first: number; count: number } | undefined
+  ): Promise<void> {
+    selection = !!scope
+    const offset = scope ? scope.first : 0
+    const analysis = buildAnalysisText(scope ? source.slice(scope.first, scope.first + scope.count) : source)
+    const chunks = splitText(analysis.text)
+    if (chunks.length === 0) {
+      publish({ phase: 'error', message: EMPTY_DOCUMENT_MESSAGE, items: [] })
+      return Promise.resolve()
+    }
+    const paragraphs: string[] = []
+    for (let i = 0; i < source.length; i++) paragraphs.push((source[i] as { text: string }).text)
+    return ports.documentId().then(function (documentId) {
+      const body: { genre: AnalysisProfileId; title?: string; chunks: { id: string; text: string }[] } = { genre: genre, chunks: chunks }
+      const title = ports.documentTitle()
+      if (title !== undefined) body.title = title
+      publish({ phase: 'analyzing', items: [] })
+      return ports.hub
+        .start(documentId, body)
+        .then(undefined, function (error: unknown) {
+          throw new Error('No se pudo iniciar el análisis: ' + (userMessage(error).replace(/^\s+|\s+$/g, '') || 'error desconocido'))
+        })
+        .then(function (started) {
+          analysisId = started.id
+          retained = { id: started.id, paragraphs: paragraphs, analysis: analysis, offset: offset }
+          return conclude(retained, started, POLL_FAILED_MESSAGE)
+        })
     })
   }
 
@@ -268,6 +288,7 @@ export function createFlow(ports: Ports): Flow {
     analyze: function (genre) {
       analysisId = undefined
       retained = undefined
+      selection = false
       publish({ phase: 'checking', items: [] })
       return ports.hub
         .status()

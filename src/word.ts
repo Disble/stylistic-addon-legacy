@@ -175,6 +175,46 @@ export function readDocument(): Promise<{ text: string; indented: boolean }[]> {
   })
 }
 
+/**
+ * The body paragraphs a non-blank selection touches (whole paragraphs, as the main add-in analyses them), or
+ * undefined when the selection is blank. WordApi 1.1 cannot say where a range sits in the body (that is
+ * `Range.compareLocationWith`, 1.3), so a zero-width space is written at the selection's start, the paragraph
+ * that gained it is looked up in the body, and the character is taken out again, as isTrackingOn does.
+ */
+export function readSelection(): Promise<{ first: number; count: number } | undefined> {
+  return Word.run(function (context) {
+    const selection = context.document.getSelection()
+    selection.load('text')
+    const touched = selection.paragraphs
+    context.load(touched, 'items')
+    const body = context.document.body.paragraphs
+    context.load(body, 'items/text')
+    return context.sync().then(function () {
+      if (selection.text.replace(/^\s+|\s+$/g, '').length === 0) return undefined
+      const before: string[] = []
+      for (let i = 0; i < body.items.length; i++) before.push((body.items[i] as Word.Paragraph).text)
+      const count = touched.items.length
+      const marker = selection.insertText('\u200B', 'Start')
+      const after = context.document.body.paragraphs
+      context.load(after, 'items/text')
+      return context.sync().then(function () {
+        let first = -1
+        for (let i = 0; i < after.items.length; i++) {
+          if ((after.items[i] as Word.Paragraph).text !== before[i]) {
+            first = i
+            break
+          }
+        }
+        marker.insertText('', 'Replace')
+        return context.sync().then(function () {
+          if (first < 0) throw new Error('No se pudo ubicar la selección en el documento.')
+          return { first: first, count: count }
+        })
+      })
+    })
+  })
+}
+
 const DOCUMENT_UUID_KEY = 'stylistic.document.uuid.v1'
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

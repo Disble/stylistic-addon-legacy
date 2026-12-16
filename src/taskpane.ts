@@ -7,7 +7,7 @@ import { failureDetail, failureHeadline } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
 import { createHub, readToken } from './hub'
 import type { AnalysisProfileId } from './hub'
-import { apply, documentId, documentTitle, isTrackingOn, readDocument, resolveChange, reveal } from './word'
+import { apply, documentId, documentTitle, isTrackingOn, readDocument, readSelection, resolveChange, reveal } from './word'
 
 // Strings below come from the main add-in's components, except those marked "own".
 const PROFILES: { id: AnalysisProfileId; label: string }[] = [
@@ -62,6 +62,7 @@ function ensureFlow(): Flow {
   flow = createFlow({
     hub: hub,
     readDocument: readDocument,
+    readSelection: readSelection,
     documentId: documentId,
     documentTitle: documentTitle,
     isTrackingOn: isTrackingOn,
