@@ -338,7 +338,7 @@ export function documentTitle(): string | undefined {
   return title.length > 0 ? title : undefined
 }
 
-/** Selects the change: its content control when it has one, else the target's hit. Does nothing when neither exists. */
+/** Selects the change: its content control when it has one, else the target's hit. Rejects with TargetNotFound when neither exists, so the card can say so. */
 export function reveal(tag: string, target: Target): Promise<void> {
   return Word.run(function (context) {
     const controls = context.document.contentControls
@@ -355,12 +355,12 @@ export function reveal(tag: string, target: Target): Promise<void> {
       context.load(all, 'items')
       return context.sync().then(function () {
         const paragraph = all.items[target.paragraph]
-        if (!paragraph) return
+        if (!paragraph) throw new TargetNotFound('The document has no paragraph ' + target.paragraph)
         const hits = paragraph.search(target.text, { matchCase: true })
         context.load(hits, 'items')
         return context.sync().then(function () {
           const range = hits.items[target.occurrence]
-          if (!range) return
+          if (!range) throw new TargetNotFound('Found ' + hits.items.length + ' of "' + target.text + '"')
           range.select()
           return context.sync()
         })
