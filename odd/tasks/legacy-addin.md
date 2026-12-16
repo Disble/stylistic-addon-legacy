@@ -162,3 +162,11 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   Clicking a card selected its text in Word in both modes, except a replacement with Track Changes on (the
   old text is no longer searchable): the flow now looks for the new text there (unit test; not re-run in Word).
   Still not run: the real hub (needs T6 and T7), a Word with only WordApi 1.1.
+- L13 (2026-12-16, decision and progress) The user authorized creating the GitHub repository and publishing the
+  legacy add-in as a beta ("lo autorizo"). Repository: github.com/Disble/stylistic-addon-legacy, public like
+  the main add-in (the hub downloads release assets without credentials). Release pipeline copied from the
+  main add-in: a `v*` tag builds the module (`build:module`, pane only), checks the hub contract, packs and
+  signs it as `stylistic-word-addin-legacy` (`office-addin`, scopes status, analyses, feedback) and publishes
+  a GitHub release; `x.y.z-beta.N` goes to the beta channel and becomes manifest version `x.y.z.N`. The packer
+  ran locally with a throwaway key (39,596-byte zip). Blocked on the signing key: the repository needs the
+  `STYLISTIC_COMPONENT_KEY` secret, which only the user holds. After the release: the hub's catalog entry.
