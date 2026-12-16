@@ -180,3 +180,17 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   the user) added key `15a3b5ea4a1bd14f`, scope `stylistic-addon-legacy`, list version 2, and set this
   repository's secret; hub PR #97 publishes the list. The catalog entry's publisher is `stylistic-addon-legacy`.
   Pushes do not start workflows in this repository (cause unknown); both have `workflow_dispatch`.
+- L16 (2026-12-16, evidence) Hub side (hub branch `feature/legacy-word-module`, local test installer) with the
+  published 0.1.0-beta.1 placed in the hub's components by hand: the hub read Word 16.0.9126's build (after a
+  fix: that Office leaves `App Paths\Winword.exe` empty), chose this module, registered only its manifest from
+  a clean registry ("Add to Word"), and Word opened the pane from the hub's trigger document over HTTPS; the
+  real hub answered `GET /status` ("Choose an AI provider and a model in the Stylistic Hub first."). Open: in
+  an ordinary document the hub's session loader does not bring the pane ("the trigger's task pane opened, but
+  the add-in's UI is not in the window"): this manifest has no ribbon command, so today the pane lives only in
+  the trigger document.
+- L17 (2026-12-16, evidence) Parity pass (`odd/parity.md`, 99 rows; pane rebuilt under `src/ui/`). In Word
+  16.0.9126 against the stand-in hub: the idle screen, Analizar, 4 revisions and 4 comments as before, filter
+  chips, cards with category, severity and actions, `POST /diagnostics/apply-failures` for the unplaceable
+  suggestion, Aceptar (revisions 4 to 2, `POST /feedback`, chip "Aceptadas 1"). Not yet run in Word: selection
+  scope, preferences screen, review restore on reopen, Rechazar/Entendido/Ignorar in the new pane, Track
+  Changes on with the new pane. New hub scopes: preferences, diagnostics.
