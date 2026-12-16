@@ -26,6 +26,20 @@ describe('replaceTracked', () => {
     expect(out).toContain('<w:ins w:id="2" ' + A + '><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">new</w:t></w:r></w:ins>')
   })
 
+  it('drops w:rFonts from the copied rPr of the inserted run and keeps it on the deleted run', () => {
+    const body =
+      '<w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Symbol"/><w:b/></w:rPr><w:t>old</w:t></w:r></w:p></w:body>'
+    const out = replaceTracked(wrapBody(body), 'new', meta)
+    expect(out).toContain('<w:ins w:id="2" ' + A + '><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">new</w:t></w:r></w:ins>')
+    expect(out).toContain('<w:rPr><w:rFonts w:ascii="Symbol"/><w:b/></w:rPr><w:delText>old</w:delText>')
+  })
+
+  it('emits no w:rPr on the inserted run when the copied one has no children left', () => {
+    const body = '<w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Symbol"/></w:rPr><w:t>old</w:t></w:r></w:p></w:body>'
+    const out = replaceTracked(wrapBody(body), 'new', meta)
+    expect(out).toContain('<w:ins w:id="2" ' + A + '><w:r><w:t xml:space="preserve">new</w:t></w:r></w:ins>')
+  })
+
   it('an empty new text is a tracked deletion without w:ins', () => {
     const out = replaceTracked(fixture('range-bold'), '', meta)
     expect(out).not.toContain('<w:ins')

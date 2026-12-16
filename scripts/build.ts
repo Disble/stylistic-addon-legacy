@@ -5,7 +5,10 @@ import { parse } from 'acorn'
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 
-const entries: Record<string, string> = { 'dist/e2e/e2e.js': '.build/e2e/e2e.js' }
+const entries: Record<string, string> = {
+  'dist/e2e/e2e.js': '.build/e2e/e2e.js',
+  'dist/e2e/space.js': '.build/e2e/space.js'
+}
 
 rmSync('.build', { recursive: true, force: true })
 await $`bunx tsc --noEmit false --outDir .build --rootDir .`

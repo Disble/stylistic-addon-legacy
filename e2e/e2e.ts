@@ -1,6 +1,6 @@
 // Runs the library inside a real Word and posts what happened to the page's own server (`POST log`).
 import 'promise-polyfill/src/polyfill'
-import { apply, readParagraphs } from '../src/word'
+import { apply, readParagraphs, resolveChange } from '../src/word'
 
 function log(line: string): void {
   const out = document.getElementById('out')
@@ -58,6 +58,29 @@ Office.initialize = function () {
       return apply({ paragraph: 1, text: 'absent', occurrence: 0 }, { kind: 'replace', text: 'x', tag: 't' }, meta)
     }))
     .then(step('read again', readParagraphs))
+    .then(step('second paragraph as XML', function () {
+      return Word.run(function (context) {
+        const all = context.document.body.paragraphs
+        context.load(all, 'items')
+        return context.sync().then(function () {
+          const ooxml = (all.items[1] as Word.Paragraph).getOoxml()
+          return context.sync().then(function () {
+            const xml = ooxml.value
+            return xml.substring(xml.indexOf('<w:body>'), xml.indexOf('<w:sectPr')).replace(/ w:rsid[A-Za-z]*="[^"]*"/g, '')
+          })
+        })
+      })
+    }))
+    .then(step('accept replace', function () {
+      return resolveChange('stylistic:track-change:a1', 'accept')
+    }))
+    .then(step('reject delete', function () {
+      return resolveChange('stylistic:track-change:a2', 'reject')
+    }))
+    .then(step('reject italic', function () {
+      return resolveChange('stylistic:track-change:a3', 'reject')
+    }))
+    .then(step('read resolved', readParagraphs))
     .then(function () {
       log('DONE')
     })

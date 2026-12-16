@@ -84,6 +84,27 @@ function rPrOf(run: Element): Element | null {
   return null
 }
 
+// The rPr for the inserted run: a copy of the first run's without w:rFonts (a real Word put whole
+// changes in the Symbol font), or '' when nothing is left (a real Word silently dropped the package
+// when the run carried an empty w:rPr).
+function insertedRPr(rPr: Element | null): string {
+  if (!rPr) {
+    return ''
+  }
+  const copy = rPr.cloneNode(true) as Element
+  let kept = 0
+  for (let c = copy.firstChild; c; ) {
+    const next = c.nextSibling
+    if (isElement(c) && isW(c, 'rFonts')) {
+      copy.removeChild(c)
+    } else if (isElement(c)) {
+      kept++
+    }
+    c = next
+  }
+  return kept > 0 ? serialize(copy) : ''
+}
+
 function attrs(meta: Meta): string {
   return ' w:author="' + attribute(meta.author) + '" w:date="' + attribute(meta.date) + '"'
 }
@@ -127,7 +148,7 @@ export function replaceTracked(rangeOoxml: string, newText: string, meta: Meta, 
   let out = bookmarks + '<w:del w:id="1"' + attrs(meta) + '>' + deleted + '</w:del>'
   if (newText !== '') {
     out +=
-      '<w:ins w:id="2"' + attrs(meta) + '><w:r>' + (firstRPr ? serialize(firstRPr) : '') +
+      '<w:ins w:id="2"' + attrs(meta) + '><w:r>' + insertedRPr(firstRPr) +
       '<w:t xml:space="preserve">' + escapeText(newText) + '</w:t></w:r></w:ins>'
   }
   return wrapComment(out, comment, meta)
