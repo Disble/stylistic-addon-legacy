@@ -65,6 +65,10 @@ jobs:
           grep -q '</head>' dist/taskpane.html || { echo "dist/taskpane.html has no </head>"; exit 1; }
           grep -q 'SourceLocation DefaultValue="https://localhost:41730/m/stylistic-word-addin-legacy/taskpane.html"' dist/manifest.xml \
             || { echo "dist/manifest.xml does not point under /m/stylistic-word-addin-legacy/"; exit 1; }
+          for file in commands.html assets/icon-16.png assets/icon-32.png assets/icon-64.png assets/icon-80.png; do
+            test -f "dist/$file" || { echo "dist/$file is missing (the ribbon button needs it)"; exit 1; }
+          done
+          if grep -q 'localhost:3000' dist/manifest.xml; then echo "dist/manifest.xml still names the development server"; exit 1; fi
           grep -q '<Id>5d0c6b1e-7f2a-4c3e-9b8d-1a2f3e4c5d6e</Id>' dist/manifest.xml \
             || { echo "dist/manifest.xml does not carry the hub's production add-in id"; exit 1; }
 

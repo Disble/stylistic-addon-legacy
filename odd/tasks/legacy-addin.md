@@ -194,3 +194,9 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   suggestion, Aceptar (revisions 4 to 2, `POST /feedback`, chip "Aceptadas 1"). Not yet run in Word: selection
   scope, preferences screen, review restore on reopen, Rechazar/Entendido/Ignorar in the new pane, Track
   Changes on with the new pane. New hub scopes: preferences, diagnostics.
+- L18 (2026-12-16, evidence) The manifest now carries the main add-in's ribbon command set (Home tab button
+  "Stylistic", `ShowTaskpane`), its icons and a function file, all under `/m/stylistic-word-addin-legacy/`.
+  With that build in the VM hub's module folder: the hub's session loader logged "loaded Stylistic in Word
+  (attempt 1, 1 document(s) open)", the button appeared on the Home tab of a new blank document in Word
+  16.0.9126, and clicking it opened the pane, served by the real hub. This closes the open point of L16.
+  A Word without add-in commands would ignore the command set and keep only the trigger document: not run.

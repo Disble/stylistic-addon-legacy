@@ -31,6 +31,10 @@ for (const [outfile, entry] of Object.entries(entries)) {
 // four numbers Office wants: x.y.z becomes x.y.z.0 and x.y.z-beta.N becomes x.y.z.N (as the main add-in does).
 copyFileSync('src/taskpane.html', 'dist/taskpane.html')
 copyFileSync('src/taskpane.css', 'dist/taskpane.css')
+// The ribbon button's function file and icons (the main add-in's icons).
+copyFileSync('src/commands.html', 'dist/commands.html')
+mkdirSync('dist/assets', { recursive: true })
+for (const size of [16, 32, 64, 80]) copyFileSync(`assets/icon-${size}.png`, `dist/assets/icon-${size}.png`)
 const version = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
 const parts = /^(\d+\.\d+\.\d+)(?:-beta\.([1-9]\d*))?$/.exec(version)
 if (!parts) throw new Error(`package.json version "${version}" must be x.y.z or x.y.z-beta.N with N >= 1`)
