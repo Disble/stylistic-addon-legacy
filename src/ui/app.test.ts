@@ -159,14 +159,14 @@ describe('the task pane', () => {
     return h.settle().then(function () {
       h.push({ phase: 'done', items: [item('m', 'marked')] })
       click(h.root, '[data-suggestion-id="m"] .btn-icon')
-      const box = h.root.querySelector('.feedback-box') as HTMLTextAreaElement
+      const box = h.root.querySelector('.textarea-compact') as HTMLTextAreaElement
       box.value = '  demasiado seco  '
       box.dispatchEvent(new Event('input'))
       click(h.root, '[data-suggestion-id="m"] .btn-primary')
       return h.settle()
     }).then(function () {
       expect(h.calls).toEqual(['resolve m accept demasiado seco'])
-      expect(h.root.querySelector('.feedback-box')).toBeNull()
+      expect(h.root.querySelector('.textarea-compact')).toBeNull()
     })
   })
 
@@ -315,8 +315,8 @@ describe('the task pane', () => {
         h.push({ phase: 'done', items: [item('m', 'marked')] })
         click(h.root, '.footer .btn-icon')
         click(h.root, '.field .btn')
-        expect(text(h.root, '.memory-confirm .dialog-text')[0]).toBe('¿Borrar la memoria de revisión de este documento?')
-        expect(text(h.root, '.memory-confirm .dialog-text').length).toBe(2)
+        expect(text(h.root, '.memory-confirm .memory-text')[0]).toBe('¿Borrar la memoria de revisión de este documento?')
+        expect(text(h.root, '.memory-confirm .memory-text').length).toBe(2)
         click(h.root, '.memory-confirm .btn-primary')
         return h.settle()
       }).then(function () {

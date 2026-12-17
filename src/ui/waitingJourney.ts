@@ -1,5 +1,5 @@
 import type { WaitingView } from '../domain/waiting.types'
-import { el } from './dom'
+import { el } from './kit/dom'
 import { JOURNEY_IDS } from './waitingJourney.constants'
 import { buildJourneyItem } from './waitingJourney.helpers'
 import type { JourneyItem, JourneyParts } from './waitingJourney.types'

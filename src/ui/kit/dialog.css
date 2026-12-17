@@ -1,0 +1,7 @@
+/* Dialog and its backdrop. */
+.backdrop { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 10; background: var(--color-scrim); }
+.dialog { position: absolute; left: 16px; right: 16px; top: 80px; z-index: 11; padding: var(--space-24); border-radius: var(--radius-l); background: var(--color-white); box-shadow: var(--shadow-dialog); }
+.dialog-title { font-size: var(--font-size-title); line-height: var(--line-height-title); font-weight: 600; margin: 0 0 var(--space-8) 0; }
+.dialog-text { font-size: var(--font-size-body); line-height: var(--line-height-body); color: var(--color-text-secondary); margin: 0 0 var(--space-8) 0; }
+.dialog-actions { display: -ms-flexbox; display: flex; -ms-flex-pack: end; justify-content: flex-end; margin-top: var(--space-16); }
+.dialog-actions .btn { margin-left: var(--space-8); }

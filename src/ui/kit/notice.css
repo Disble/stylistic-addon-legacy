@@ -1,0 +1,5 @@
+/* Notice: the status bar (MessageBar) and the toast. */
+.statusbar { margin: 0 0 var(--space-8) 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--color-stroke-quiet); border-radius: var(--radius-s); background: var(--color-surface-hover); font-size: var(--font-size-body); line-height: var(--line-height-body); color: var(--color-text); animation: enter 250ms cubic-bezier(0, 0, 0, 1) both; }
+.statusbar-success { background: var(--color-success-surface); border-color: var(--color-success-border); }
+.statusbar-error { background: var(--color-danger-surface); border-color: var(--color-danger-border); }
+.toast { position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 5; display: -ms-flexbox; display: flex; -ms-flex-align: center; align-items: center; -ms-flex-pack: justify; justify-content: space-between; padding: var(--space-8) var(--space-12); border-radius: var(--radius-s); background: var(--color-white); box-shadow: var(--shadow-toast); font-size: var(--font-size-body); line-height: var(--line-height-body); animation: enter 250ms cubic-bezier(0, 0, 0, 1) both; }

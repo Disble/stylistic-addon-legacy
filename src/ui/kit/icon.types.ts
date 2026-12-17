@@ -1,5 +1,5 @@
 /** The icons the pane has. */
-export type IconName =
+type IconName =
   | 'check'
   | 'dismiss'
   | 'comment'
@@ -19,4 +19,11 @@ export interface Part {
   attrs: { [name: string]: string | number }
   /** Filled shapes use the current colour as fill, the rest are strokes. */
   fill?: boolean
+}
+
+/** What an icon is drawn from. */
+export interface IconOptions {
+  name: IconName
+  /** Width and height in pixels. */
+  size?: number
 }

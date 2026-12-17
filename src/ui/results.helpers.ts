@@ -1,20 +1,24 @@
-import { el, spinner, button } from './dom'
+import { el } from './kit/dom'
+import { createButton } from './kit/button'
+import { createChip } from './kit/chip'
+import { createIcon } from './kit/icon'
+import { createNotice } from './kit/notice'
+import { createSpinner } from './kit/spinner'
 import type { Item } from '../domain/item.types'
 import { renderCard } from './card'
 import type { CardView } from './card.types'
 import { GROUP_ORDER, GROUP_LABELS } from '../domain/results.constants'
 import { buildChips, countBuckets, effectiveFilter, groupOfCard, progressOf, stripCopy, summaryText } from '../domain/results'
 import type { Filter } from '../domain/results.types'
-import { icon } from './icons'
 import type { ResultsModel, ResultsHandlers } from './results.types'
 
 /** The messages above the list: the strip, the tracked notice and the note about a busy Word. */
 export function appendBanners(root: HTMLElement, model: ResultsModel): void {
   if (model.strip) root.appendChild(renderStrip(model.strip, model.stripPlayed))
-  if (model.state.tracked) root.appendChild(el('div', 'statusbar', model.trackedNotice))
+  if (model.state.tracked) root.appendChild(createNotice({ kind: 'bar', text: model.trackedNotice }))
   if (model.wordSlow) {
     const slow = el('div', 'queue-note')
-    slow.appendChild(spinner(true))
+    slow.appendChild(createSpinner({ size: 'small' }))
     slow.appendChild(document.createTextNode('Word sigue trabajando; las siguientes acciones esperan su turno.'))
     root.appendChild(slow)
   }
@@ -43,7 +47,7 @@ export function appendGroup(root: HTMLElement, group: (typeof GROUP_ORDER)[numbe
   const title = el('h3', 'section-title', GROUP_LABELS[group])
   title.appendChild(el('span', 'section-count', String(cards.length)))
   head.appendChild(title)
-  if (group === 'failed') head.appendChild(button({ label: 'Descartar todas', className: 'btn-subtle btn-small', onClick: handlers.onDiscardAll }))
+  if (group === 'failed') head.appendChild(createButton({ label: 'Descartar todas', variant: 'subtle', size: 'small', onClick: handlers.onDiscardAll }))
   root.appendChild(head)
   const list = el('ul', 'cards')
   for (let i = 0; i < cards.length; i++) list.appendChild(renderCard(cardViewOf(model, cards[i] as Item), handlers))
@@ -53,7 +57,7 @@ export function appendGroup(root: HTMLElement, group: (typeof GROUP_ORDER)[numbe
 function renderStrip(strip: NonNullable<ResultsModel['strip']>, played?: boolean): HTMLElement {
   const copy = stripCopy(strip.markedCount, strip.profile)
   const node = el('div', 'strip' + (strip.folding ? ' strip-folding' : played ? ' strip-still' : ''))
-  node.appendChild(icon('checkCircle', 20))
+  node.appendChild(createIcon({ name: 'checkCircle', size: 20 }))
   const text = el('div', 'strip-text')
   text.appendChild(el('div', 'strip-title', copy.title))
   text.appendChild(el('div', 'strip-note', copy.note))
@@ -71,12 +75,7 @@ export function renderChips(model: ResultsModel, onFilter: (filter: Filter) => v
   const chips = buildChips(counts, summary)
   for (let i = 0; i < chips.length; i++) {
     const chip = chips[i] as (typeof chips)[number]
-    const node = button({ onClick: function () { onFilter(chip.filter) } })
-    node.className = 'chip' + (chip.filter === active ? ' chip-active' : '')
-    node.setAttribute('aria-label', chip.ariaLabel)
-    node.setAttribute('aria-pressed', chip.filter === active ? 'true' : 'false')
-    node.appendChild(el('span', 'chip-label', chip.label))
-    node.appendChild(el('span', 'chip-count', String(chip.count)))
+    const node = createChip({ label: chip.label, count: chip.count, ariaLabel: chip.ariaLabel, active: chip.filter === active, onClick: function () { onFilter(chip.filter) } })
     bar.appendChild(node)
   }
   return bar

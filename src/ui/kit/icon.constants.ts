@@ -1,4 +1,4 @@
-import type { Part } from './icons.types'
+import type { Part } from './icon.types'
 
 /** The strokes of each icon. */
 export const ICONS: { [name: string]: Part[] } = {

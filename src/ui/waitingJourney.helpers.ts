@@ -1,4 +1,4 @@
-import { el, svgEl } from './dom'
+import { el, svgEl } from './kit/dom'
 import { JOURNEY_ICONS } from './waitingJourney.constants'
 import type { JourneyItem } from './waitingJourney.types'
 

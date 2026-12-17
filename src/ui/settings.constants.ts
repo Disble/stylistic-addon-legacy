@@ -11,6 +11,3 @@ export const MEMORY_COPY = {
   success: 'Memoria borrada.',
   failure: 'No se pudo borrar la memoria. Inténtalo de nuevo.'
 }
-
-/** Gives each switch an id of its own. */
-export const SWITCH_COUNTER = { value: 0 }

@@ -1,4 +1,4 @@
-import { svgEl, el } from './dom'
+import { svgEl, el } from './kit/dom'
 import { ALERT, ART_WIDTH, ART_HEIGHT, LINES, K } from './hero.constants'
 
 /** A length in css pixels, rounded to two decimals. */

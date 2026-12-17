@@ -1,5 +1,5 @@
 // One suggestion card, as the main add-in's ResultSuggestionCard draws it.
-import { el } from './dom'
+import { el } from './kit/dom'
 import { visualState, renderBadges, appendContent, appendNotes, footerOf } from './card.helpers'
 import type { CardView, CardHandlers } from './card.types'
 

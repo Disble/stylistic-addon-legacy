@@ -1,0 +1,7 @@
+/* Chip: a pill-shaped toggle. */
+.chip { display: -ms-inline-flexbox; display: inline-flex; -ms-flex-align: center; align-items: center; padding: var(--space-2) var(--space-8); margin: 0 var(--space-4) var(--space-4) 0; border: 1px solid var(--color-stroke); border-radius: var(--radius-round); background: var(--color-white); color: var(--color-text); font-size: var(--font-size-caption); line-height: var(--line-height-caption); cursor: pointer; outline: 0; }
+.chip:hover { background: var(--color-surface-hover); }
+.chip:focus { outline: 2px solid var(--color-black); }
+.chip-label { font-weight: 600; }
+.chip-count { margin-left: var(--space-2); opacity: 0.85; }
+.chip-active, .chip-active:hover { background: var(--color-brand); border-color: var(--color-brand); color: var(--color-white); }

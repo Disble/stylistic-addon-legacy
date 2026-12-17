@@ -1,11 +1,14 @@
 {
   "extends": [".dharness/fallow.jsonc"],
-  "entry": ["src/taskpane.ts", "e2e/e2e.ts", "src/taskpane.css"],
+  "entry": ["src/taskpane.ts", "e2e/e2e.ts", "src/taskpane.css", "src/ui/kit/*.css"],
   // The build script is a tool, not code that ships: its imports (acorn, esbuild) are dev tools.
   "supportEntry": ["scripts/build.ts"],
   "ignorePatterns": [".dharness/**"],
+  // The token list is a table of names and values: its lines look alike by design, there is nothing to share.
+  "duplicates": { "ignore": ["src/ui/kit/tokens.css"] },
   // Imports point one way: lib <- domain <- hub, word <- flow <- ui <- taskpane. A layer imports only from the
-  // layers to its left; hub and word are siblings and never import each other.
+  // layers to its left; hub and word are siblings and never import each other. The kit (the generic widgets) imports
+  // nothing from the app: screens use the kit, never the other way round.
   "boundaries": {
     "zones": [
       { "name": "lib", "patterns": ["lib/**"] },
@@ -13,6 +16,7 @@
       { "name": "hub", "patterns": ["src/hub*.ts"] },
       { "name": "word", "patterns": ["src/word*.ts"] },
       { "name": "flow", "patterns": ["src/flow*.ts"] },
+      { "name": "kit", "patterns": ["src/ui/kit/**"] },
       { "name": "ui", "patterns": ["src/ui/**"] },
       { "name": "taskpane", "patterns": ["src/taskpane*.ts", "src/pane*.ts", "src/version*.ts"] },
       { "name": "e2e", "patterns": ["e2e/**"] },
@@ -24,8 +28,9 @@
       { "from": "hub", "allow": ["domain", "lib"] },
       { "from": "word", "allow": ["domain", "lib"] },
       { "from": "flow", "allow": ["hub", "word", "domain", "lib"] },
-      { "from": "ui", "allow": ["flow", "hub", "word", "domain", "lib"] },
-      { "from": "taskpane", "allow": ["ui", "flow", "hub", "word", "domain", "lib"] },
+      { "from": "kit", "allow": [] },
+      { "from": "ui", "allow": ["kit", "flow", "hub", "word", "domain", "lib"] },
+      { "from": "taskpane", "allow": ["ui", "kit", "flow", "hub", "word", "domain", "lib"] },
       { "from": "e2e", "allow": ["word", "domain", "lib"] },
       { "from": "scripts", "allow": [] }
     ]

@@ -1,13 +1,15 @@
 // The idle and error heroes, the selection preview and the restoring skeleton. Same frame as the main add-in's
 // AnalysisHeroShell: the illustration and the copy are centred in the free space, the actions sit at the bottom.
-import { button, spinner, el } from './dom'
-import { icon } from './icons'
+import { el } from './kit/dom'
+import { createButton } from './kit/button'
+import { createIcon } from './kit/icon'
+import { createSpinner } from './kit/spinner'
 import { errorArt, idleArt, shell } from './hero.helpers'
 
 /** The primary call to action: full width, with the wand icon, or a spinner and "Analizando..." while it works. */
 export function analyzeButton(busy: boolean, onClick: () => void): HTMLElement {
-  const node = button({ label: busy ? 'Analizando...' : 'Analizar y sugerir', className: 'btn-primary btn-block', icon: busy ? undefined : icon('wand', 20), disabled: busy, onClick: onClick })
-  if (busy) node.insertBefore(spinner(true), node.firstChild)
+  const node = createButton({ label: busy ? 'Analizando...' : 'Analizar y sugerir', variant: 'primary', block: true, icon: busy ? undefined : createIcon({ name: 'wand', size: 20 }), disabled: busy, onClick: onClick })
+  if (busy) node.insertBefore(createSpinner({ size: 'small' }), node.firstChild)
   return node
 }
 
@@ -15,7 +17,7 @@ export function analyzeButton(busy: boolean, onClick: () => void): HTMLElement {
 export function selectionPreview(charCount: number, text: string): HTMLElement {
   const node = el('div', 'selection-preview')
   node.setAttribute('role', 'status')
-  node.appendChild(icon('selection', 16))
+  node.appendChild(createIcon({ name: 'selection', size: 16 }))
   node.appendChild(el('span', 'selection-label', 'Selección activa · ' + charCount + ' caracteres'))
   node.setAttribute('title', '“' + text + '”')
   return node
@@ -44,7 +46,7 @@ export function errorHero(options: { message: string; retryQuery: boolean; onRet
   copy.appendChild(
     el('p', 'hero-guidance', options.retryQuery ? 'Reintentá la consulta del mismo run sin reenviar el texto al backend.' : 'Reintentá el análisis completo para volver a enviar la petición al backend.')
   )
-  const actions: HTMLElement[] = [button({ label: options.retryQuery ? 'Reintentar consulta' : 'Reintentar análisis', className: 'btn-primary btn-block', onClick: options.onRetry })]
+  const actions: HTMLElement[] = [createButton({ label: options.retryQuery ? 'Reintentar consulta' : 'Reintentar análisis', variant: 'primary', block: true, onClick: options.onRetry })]
   if (options.selection) actions.push(selectionPreview(options.selection.count, options.selection.text))
   const hero = shell(copy, errorArt(), actions)
   hero.className = 'hero hero-error'

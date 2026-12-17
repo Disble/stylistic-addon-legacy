@@ -1,5 +1,5 @@
 import type { AppContext } from './app.types'
-import { clear, el } from './dom'
+import { clear, el } from './kit/dom'
 import { body } from './appViews'
 import { footer, overlays } from './appChrome'
 import { fitSettings, fitResults, patchWaiting } from './appDraw.helpers'

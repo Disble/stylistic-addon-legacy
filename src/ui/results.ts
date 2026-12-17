@@ -1,7 +1,7 @@
 // The results screen: summary strip, filter chips, and the three sections of cards (ResultsPanel in the main add-in).
 import { countBuckets, effectiveFilter, filterItems } from '../domain/results'
 import { NO_RESULTS_IN_FILTER_MESSAGE, NO_RESULTS_MESSAGE, GROUP_ORDER } from '../domain/results.constants'
-import { el } from './dom'
+import { el } from './kit/dom'
 import type { ResultsModel, ResultsHandlers } from './results.types'
 import { appendBanners, appendGroup, renderChips } from './results.helpers'
 

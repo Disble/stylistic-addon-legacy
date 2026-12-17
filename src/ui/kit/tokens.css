@@ -1,0 +1,109 @@
+/* Names for the colours, sizes, radii and spacing steps. Internet Explorer 11 has no custom properties: the build
+   (scripts/build.ts, postcss-custom-properties) replaces each use of a name with its value and drops this block. */
+:root {
+  /* Colours */
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-text: #242424;
+  --color-text-secondary: #424242;
+  --color-text-muted: #616161;
+  --color-text-faint: #707070;
+  --color-stroke-step: #8a8a8a;
+  --color-text-disabled: #bdbdbd;
+  --color-stroke: #d1d1d1;
+  --color-stroke-quiet: #e0e0e0;
+  --color-stroke-hover: #c7c7c7;
+  --color-stroke-pressed: #b3b3b3;
+  --color-surface-hover: #f5f5f5;
+  --color-surface-quiet: #fafafa;
+  --color-surface-disabled: #f0f0f0;
+  --color-brand: #0f6cbd;
+  --color-brand-dark: #115ea3;
+  --color-brand-darker: #0c3b5e;
+  --color-brand-tint: #ebf3fc;
+  --color-brand-tint-border: #b4d6fa;
+  --color-brand-wash: #f5f8fc;
+  --color-brand-band: #cfe4fa;
+  --color-success-text: #0e700e;
+  --color-success: #107c10;
+  --color-success-surface: #f1faf1;
+  --color-success-border: #9fd89f;
+  --color-danger-text: #bc2f32;
+  --color-danger: #d13438;
+  --color-danger-card: #f1bbbc;
+  --color-danger-surface: #fdf3f4;
+  --color-danger-border: #eeacb2;
+  --color-not-found: #da3b01;
+  --color-not-found-text: #c43501;
+  --color-not-found-card: #f4bfab;
+  --color-warning: #eaa300;
+  --color-warning-surface: #f9e2ae;
+  --color-warning-text: #835b00;
+  --color-mark-pending: #d9984f;
+  --color-pill-border: #5d5a58;
+  --color-pill: #cecccb;
+  --color-pill-text: #343231;
+  --color-pill-grammar: #c8d1fa;
+  --color-pill-grammar-text: #2c3c85;
+  --color-pill-grammar-border: #4f6bed;
+  --color-pill-spelling: #d2ccf8;
+  --color-pill-spelling-text: #3f3682;
+  --color-pill-spelling-border: #7160e8;
+  --color-pill-punctuation: #a6e9ed;
+  --color-pill-punctuation-text: #00666d;
+  --color-pill-punctuation-border: #00b7c3;
+  --color-pill-style: #ffddb3;
+  --color-pill-style-text: #8f4e00;
+  --color-pill-style-border: #ff8c00;
+  --color-shadow-ambient: rgba(0, 0, 0, 0.12);
+  --color-shadow-key: rgba(0, 0, 0, 0.14);
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  --color-white-track: rgba(255, 255, 255, 0.4);
+  --color-brand-shadow: rgba(15, 108, 189, 0.08);
+  /* Font sizes */
+  --font-size-caption: 12px;
+  --font-size-excerpt: 13px;
+  --font-size-body: 14px;
+  --font-size-headline: 15px;
+  --font-size-subtitle: 16px;
+  --font-size-title: 20px;
+  /* Line heights */
+  --line-height-caption: 16px;
+  --line-height-excerpt: 18px;
+  --line-height-body: 20px;
+  --line-height-subtitle: 22px;
+  --line-height-badge: 24px;
+  --line-height-title: 28px;
+  /* Radii */
+  --radius-xs: 2px;
+  --radius-dot: 3px;
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 8px;
+  --radius-pill-s: 10px;
+  --radius-pill: 12px;
+  --radius-round: 100px;
+  --radius-circle: 50%;
+  --radius-sweep: 1.5px;
+  /* Spacing steps */
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  /* Shadows and focus rings */
+  --shadow-card: 0 0 2px var(--color-shadow-ambient), 0 2px 4px var(--color-shadow-key);
+  --shadow-toast: 0 0 2px var(--color-shadow-ambient), 0 8px 16px var(--color-shadow-key);
+  --shadow-dialog: 0 0 8px var(--color-shadow-ambient), 0 32px 64px var(--color-shadow-key);
+  --shadow-mark: 0 2px 8px var(--color-brand-shadow);
+  --ring-focus: 0 0 0 1px var(--color-white) inset, 0 0 0 2px var(--color-black) inset;
+  --ring-focus-inverse: 0 0 0 1px var(--color-black) inset, 0 0 0 2px var(--color-white) inset;
+}

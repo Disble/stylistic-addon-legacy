@@ -1,0 +1,8 @@
+/* Text area, in the field size and the compact size. */
+.textarea-compact { display: block; width: 100%; box-sizing: border-box; margin-top: var(--space-8); padding: var(--space-6) var(--space-10); border: 1px solid var(--color-stroke); border-bottom-color: var(--color-text-muted); border-radius: var(--radius-s); font-size: var(--font-size-body); line-height: var(--line-height-body); color: var(--color-text); background: var(--color-white); resize: vertical; outline: 0; }
+.textarea-compact:focus { border-bottom: 2px solid var(--color-brand); padding-bottom: var(--space-5); }
+.textarea { display: block; width: 100%; min-height: 120px; box-sizing: border-box; padding: var(--space-6) var(--space-10); border: 1px solid var(--color-stroke); border-bottom-color: var(--color-text-muted); border-radius: var(--radius-s); font-size: var(--font-size-body); line-height: var(--line-height-body); color: var(--color-text); resize: vertical; outline: 0; overflow: auto; }
+.textarea::-ms-input-placeholder { color: var(--color-text-faint); }
+.textarea:-ms-input-placeholder { color: var(--color-text-faint); }
+.textarea::placeholder { color: var(--color-text-faint); opacity: 1; }
+.textarea:focus { border-bottom: 2px solid var(--color-brand); padding-bottom: var(--space-5); }

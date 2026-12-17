@@ -1,5 +1,7 @@
 import type { WaitingView } from '../domain/waiting.types'
-import { button, el } from './dom'
+import { el } from './kit/dom'
+import { createButton } from './kit/button'
+import { createSpinner } from './kit/spinner'
 import type { ScreenParts, WaitingProps } from './waiting.types'
 import { createJourney } from './waitingJourney'
 import { createStage } from './waitingStage'
@@ -131,12 +133,12 @@ function drawActions(parts: ScreenParts, p: WaitingProps): void {
     return parts.props as WaitingProps
   }
   if (p.askingCancel) {
-    actions.appendChild(button({ label: 'Seguir esperando', className: 'btn-primary btn-block btn-large', disabled: p.cancelling, onClick: function () { latest().onKeepWaiting() } }))
-    actions.appendChild(button({ label: 'Sí, cancelar', className: 'btn-block btn-large', disabled: p.cancelling, onClick: function () { latest().onConfirmCancel() } }))
+    actions.appendChild(createButton({ label: 'Seguir esperando', variant: 'primary', block: true, size: 'large', disabled: p.cancelling, onClick: function () { latest().onKeepWaiting() } }))
+    actions.appendChild(createButton({ label: 'Sí, cancelar', block: true, size: 'large', disabled: p.cancelling, onClick: function () { latest().onConfirmCancel() } }))
     actions.appendChild(el('p', 'cancel-hint', isMarking ? 'Se conservan los cambios ya marcados.' : 'Se pierde lo que ya llevamos corregido.'))
     return
   }
-  actions.appendChild(button({ label: 'Cancelar', className: 'btn-block btn-large', onClick: function () { latest().onAskCancel() } }))
+  actions.appendChild(createButton({ label: 'Cancelar', block: true, size: 'large', onClick: function () { latest().onAskCancel() } }))
   if (isMarking) actions.appendChild(el('p', 'cancel-hint', 'Si cancelas ahora, se conservan los cambios ya marcados.'))
 }
 
@@ -148,7 +150,7 @@ function buildCard(card: NonNullable<WaitingView['card']>): HTMLElement {
   head.appendChild(el('span', 'mark-kind', card.kind))
   const spin = el('span', 'mark-spinner')
   spin.setAttribute('aria-hidden', 'true')
-  spin.appendChild(el('span', 'spinner'))
+  spin.appendChild(createSpinner())
   head.appendChild(spin)
   node.appendChild(head)
   const text = el('p', 'mark-text')

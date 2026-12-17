@@ -1,5 +1,4 @@
 import { SVG_NS } from './dom.constants'
-import type { ButtonOptions } from './dom.types'
 
 /** Creates an element with a class and text. */
 export function el(tag: string, className?: string, text?: string): HTMLElement {
@@ -25,24 +24,4 @@ export function clear(node: Node): void {
 export function setClass(node: Element, name: string, on: boolean): void {
   if (on) node.classList.add(name)
   else node.classList.remove(name)
-}
-
-/** A native button. `className` adds to `btn`; the appearance is one of primary, secondary, subtle. */
-export function button(options: ButtonOptions): HTMLButtonElement {
-  const node = el('button', 'btn' + (options.className ? ' ' + options.className : '')) as HTMLButtonElement
-  node.setAttribute('type', 'button')
-  if (options.ariaLabel) node.setAttribute('aria-label', options.ariaLabel)
-  if (options.icon) node.appendChild(options.icon)
-  if (options.label !== undefined) node.appendChild(el('span', 'btn-label', options.label))
-  if (options.disabled) node.disabled = true
-  node.addEventListener('click', function (event) {
-    event.stopPropagation()
-    options.onClick()
-  })
-  return node
-}
-
-/** A CSS-only spinner (a rotating border; the animation is in taskpane.css). */
-export function spinner(small?: boolean): HTMLElement {
-  return el('span', small ? 'spinner spinner-small' : 'spinner')
 }

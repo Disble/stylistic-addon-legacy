@@ -1,6 +1,9 @@
 import type { Item } from '../domain/item.types'
-import { el, button, spinner } from './dom'
-import { icon } from './icons'
+import { el } from './kit/dom'
+import { createButton } from './kit/button'
+import { createIcon } from './kit/icon'
+import { createSpinner } from './kit/spinner'
+import { createTextArea } from './kit/textarea'
 import { categoryKey } from '../domain/waiting.helpers'
 import { failureHeadline, failureDetail } from '../domain/failure'
 import { canResolve } from '../flow'
@@ -35,7 +38,7 @@ function statusIcon(item: Item): HTMLElement | undefined {
   holder.setAttribute('role', 'img')
   holder.setAttribute('aria-label', entry.label)
   holder.setAttribute('title', entry.label)
-  holder.appendChild(icon(entry.name, 20))
+  holder.appendChild(createIcon({ name: entry.name, size: 20 }))
   return holder
 }
 
@@ -54,13 +57,31 @@ export function renderBadges(item: Item): HTMLElement {
   }
   if (suggestion.type === 'comment-only') {
     const badge = el('span', 'badge-comment')
-    badge.appendChild(icon('comment', 14))
+    badge.appendChild(createIcon({ name: 'comment', size: 14 }))
     badge.appendChild(document.createTextNode('comentario'))
     badges.appendChild(badge)
   }
   const status = statusIcon(item)
   if (status) badges.appendChild(status)
   return badges
+}
+
+/** The click area of a card: a plain element that acts as a button, also from the keyboard (Enter and Space). */
+function cardArea(onActivate: () => void): HTMLElement {
+  const area = el('div', 'card-area')
+  area.setAttribute('role', 'button')
+  area.setAttribute('tabindex', '0')
+  area.setAttribute('aria-label', 'Ir a la sugerencia en el documento')
+  area.addEventListener('click', function (event) {
+    event.stopPropagation()
+    onActivate()
+  })
+  area.addEventListener('keydown', function (event) {
+    if (event.target !== area || (event.keyCode !== 13 && event.keyCode !== 32)) return
+    event.preventDefault()
+    onActivate()
+  })
+  return area
 }
 
 /** What a card says: why it failed, or the suggested change with a button that goes to it in the document. */
@@ -73,9 +94,7 @@ export function appendContent(node: HTMLElement, item: Item, handlers: CardHandl
     if (detail) node.appendChild(el('div', 'failure-detail', detail))
     return
   }
-  const area = button({ onClick: function () { handlers.onNavigate(suggestion.id) } })
-  area.className = 'card-area'
-  area.setAttribute('aria-label', 'Ir a la sugerencia en el documento')
+  const area = cardArea(function () { handlers.onNavigate(suggestion.id) })
   if (suggestion.type !== 'comment-only') {
     const diff = el('div', 'card-diff')
     diff.appendChild(el('div', 'diff-original', suggestion.anchor))
@@ -98,21 +117,22 @@ function discardFooter(id: string, handlers: CardHandlers): HTMLElement {
   const footer = el('div', 'card-footer')
   const actions = el('div', 'card-actions')
   actions.appendChild(
-    button({ label: 'Descartar', ariaLabel: 'Descartar sugerencia no aplicada', className: 'btn-subtle', icon: icon('delete', 20), onClick: function () { handlers.onDiscard(id) } })
+    createButton({ label: 'Descartar', ariaLabel: 'Descartar sugerencia no aplicada', variant: 'subtle', icon: createIcon({ name: 'delete', size: 20 }), onClick: function () { handlers.onDiscard(id) } })
   )
   footer.appendChild(actions)
   return footer
 }
 
 /** The optional feedback the author can leave with a resolution. */
-function feedbackBox(id: string, comment: string, handlers: CardHandlers): HTMLElement {
-  const box = el('textarea', 'feedback-box') as HTMLTextAreaElement
-  box.setAttribute('aria-label', 'Comentario de feedback')
-  box.setAttribute('placeholder', 'Comentario opcional...')
-  box.setAttribute('rows', '3')
-  box.value = comment
-  box.addEventListener('input', function () { handlers.onFeedbackInput(id, box.value) })
-  return box
+function feedbackBox(id: string, comment: string, handlers: CardHandlers): HTMLTextAreaElement {
+  return createTextArea({
+    ariaLabel: 'Comentario de feedback',
+    placeholder: 'Comentario opcional...',
+    rows: 3,
+    value: comment,
+    compact: true,
+    onInput: function (value) { handlers.onFeedbackInput(id, value) }
+  })
 }
 
 /** The footer of a marked card: accept, reject and the feedback toggle with its box. */
@@ -122,26 +142,27 @@ function resolveFooter(view: CardView, handlers: CardHandlers): HTMLElement {
   const footer = el('div', 'card-footer')
   const actions = el('div', 'card-actions')
   actions.appendChild(
-    button({
+    createButton({
       label: commentOnly ? 'Entendido' : 'Aceptar',
       ariaLabel: commentOnly ? 'Marcar comentario como entendido' : 'Aceptar sugerencia',
-      className: 'btn-primary',
-      icon: icon('check', 20),
+      variant: 'primary',
+      icon: createIcon({ name: 'check', size: 20 }),
       onClick: function () { handlers.onResolve(id, 'accept') }
     })
   )
   actions.appendChild(
-    button({
+    createButton({
       label: commentOnly ? 'Ignorar' : 'Rechazar',
       ariaLabel: commentOnly ? 'Ignorar comentario' : 'Rechazar sugerencia',
-      icon: icon('dismiss', 20),
+      icon: createIcon({ name: 'dismiss', size: 20 }),
       onClick: function () { handlers.onResolve(id, 'reject') }
     })
   )
-  const toggle = button({
+  const toggle = createButton({
     ariaLabel: view.feedbackOpen ? 'Cerrar feedback' : 'Dejar feedback',
-    className: 'btn-subtle btn-icon',
-    icon: icon('comment', 20),
+    variant: 'subtle',
+    iconOnly: true,
+    icon: createIcon({ name: 'comment', size: 20 }),
     onClick: function () { handlers.onToggleFeedback(id) }
   })
   toggle.setAttribute('aria-expanded', view.feedbackOpen ? 'true' : 'false')
@@ -154,7 +175,7 @@ function resolveFooter(view: CardView, handlers: CardHandlers): HTMLElement {
 /** The line shown while Word has not confirmed the resolution. */
 function confirmingNote(): HTMLElement {
   const confirming = el('div', 'card-confirming')
-  confirming.appendChild(spinner(true))
+  confirming.appendChild(createSpinner({ size: 'small' }))
   confirming.appendChild(document.createTextNode('Confirmando en Word…'))
   return confirming
 }

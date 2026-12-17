@@ -70,7 +70,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
 - [x] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop). Proof L24.
 - [x] T10 (S8) Tooling, dead code, experiments, import direction, complexity. delegated (context backstop). Proof L26.
-- [ ] T11 (S9) UI kit. delegated (context backstop), after T10: it moves the same files.
+- [x] T11 (S9) UI kit. delegated (context backstop), after T10: it moves the same files. Proof L27.
 
 ## Log
 
@@ -287,3 +287,9 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   .fallowrc.json. `mountApp` (602 lines) became appState/appActions/appFeedback/appSettings/appChrome/
   appViews/appDraw. Observed by the parent on the staged tree: 239 tests in 22 files, `dharness check` exit 0,
   `build:module` ES5. Tests changed only in import paths and a split of flow.test.ts (over 500 lines).
+- L27 (2026-12-16, evidence) T11. Kit in src/ui/kit (button, chip, notice, switch, select, textarea, spinner,
+  icon, dialog, dom), `createX(options)`; colours and sizes named once in kit/tokens.css and resolved at build
+  with postcss-custom-properties; built CSS compared with 225ff8b rule by rule: 0 declarations changed, one
+  rule added (.memory-text). fallow zone `kit` imports nothing. In Word 16.0.9126 with the kit build: a real
+  analysis returned 6 suggestions (E:/vm/shots/ui12.png), clicking a card selects its text in the document
+  and settings draws as before (E:/vm/shots/kit-sheet.png).

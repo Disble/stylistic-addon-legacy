@@ -1,4 +1,4 @@
-import { el, setClass, svgEl } from './dom'
+import { el, setClass, svgEl } from './kit/dom'
 import {
   ART_TOP,
   FEATHER_PATH,

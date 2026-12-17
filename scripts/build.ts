@@ -3,6 +3,8 @@
 import { $ } from 'bun'
 import { parse } from 'acorn'
 import { build } from 'esbuild'
+import postcss from 'postcss'
+import customProperties from 'postcss-custom-properties'
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 /** Bundles each entry as one ES5 script and fails the build when IE11 could not read it. */
@@ -18,11 +20,32 @@ export async function bundle(entries: Record<string, string>): Promise<void> {
 /** Copies the page, its styles, the ribbon function file and the icons next to the bundle. */
 export function copyStatic(moduleOnly: boolean): void {
   copyFileSync('src/taskpane.html', 'dist/taskpane.html')
-  copyFileSync('src/taskpane.css', 'dist/taskpane.css')
   copyFileSync('src/commands.html', 'dist/commands.html')
   if (!moduleOnly) copyFileSync('e2e/taskpane.html', 'dist/e2e/taskpane.html')
   mkdirSync('dist/assets', { recursive: true })
   for (const size of [16, 32, 64, 80]) copyFileSync(`assets/icon-${size}.png`, `dist/assets/icon-${size}.png`)
+}
+
+/**
+ * Joins the kit styles and the screen styles and writes `dist/taskpane.css`. Internet Explorer 11 has no custom
+ * properties: postcss-custom-properties replaces each use of a name with its value, and the `:root` block that named them is
+ * dropped, so the shipped file holds plain values only.
+ */
+export async function writeStyles(): Promise<void> {
+  const kit = ['tokens', 'motion', 'button', 'spinner', 'chip', 'notice', 'dialog', 'switch', 'select', 'textarea']
+  const sources = kit.map((name) => readFileSync(`src/ui/kit/${name}.css`, 'utf8'))
+  sources.push(readFileSync('src/taskpane.css', 'utf8'))
+  const result = await postcss([customProperties({ preserve: false })]).process(sources.join('\n'), { from: undefined })
+  result.root.walkDecls(/^--/, (decl) => {
+    decl.remove()
+  })
+  result.root.walkRules(':root', (rule) => {
+    rule.remove()
+  })
+  const css = result.root.toString()
+  if (css.includes('var(')) throw new Error('dist/taskpane.css still holds a var(): a token is not defined')
+  writeFileSync('dist/taskpane.css', css)
+  console.log('dist/taskpane.css has no var()')
 }
 
 /** The manifest takes the package version as the four numbers Office wants: x.y.z becomes x.y.z.0 and x.y.z-beta.N becomes x.y.z.N. */
@@ -51,6 +74,7 @@ export async function main(): Promise<void> {
   await $`bunx tsc --noEmit false --outDir .build --rootDir .`
   await bundle(entries)
   copyStatic(moduleOnly)
+  await writeStyles()
   writeManifest()
 }
 

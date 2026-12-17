@@ -1,5 +1,5 @@
 import type { AppContext } from './app.types'
-import { el } from './dom'
+import { el } from './kit/dom'
 import { restoringSkeleton } from './hero'
 import { statusBarNode } from './appChrome'
 import { settingsView, phaseView } from './appViews.helpers'
