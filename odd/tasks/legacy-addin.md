@@ -37,6 +37,24 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   and category pills; full-width Cancel); the result (green notice "6 cambios marcados en tu documento" with its
   detail). Acceptance: side by side in Word 16.0.9126 against those captures, no overlapping text at the
   pane's width (about 320px), motion visibly running.
+- S8 Clean repository. "me gustaría que hagas una limpieza de código. Todo lo que sea código legacy, todo lo que sea
+  código muerto, todo lo que sea bifurcaciones o pruebas que no sirvieron, etc. Aquí importante es tener presente
+  lo que serían las buenas prácticas de código, clean code, patrones de diseño y arquitectura de software.
+  Mírate si es que te es posible utilizar the dharness aquí ... Si no funciona, no pasa nada, no lo pongas. Pero
+  era como para hacer una idea un poquito de linters que podríamos utilizar." dharness works here (L25): its
+  ESLint layer and fallow become the local commit gate (lefthook, as in the hub; never CI). Acceptance:
+  `dharness check` passes on the whole tree: no unused file, export, type or dependency, nothing above the
+  complexity threshold, ESLint clean; no experiment page that nothing builds for release or runs; imports
+  point one way only, `lib` ← `domain` ← `hub`, `word` ← `flow` ← `ui` ← `taskpane`, written as fallow
+  boundaries; behaviour unchanged (every existing test still passes unweakened; a real analysis in Word
+  16.0.9126 still marks the document).
+- S9 Standard UI kit. "quisiera que estandarices la librería que creaste por tu cuenta". My reading (assumption):
+  the widgets the pane already has (button, chip, notice, switch, select, text area, spinner, icon, dialog)
+  live in one place, `src/ui/kit`, one file each, built once and reused by every screen; one calling
+  convention (`createX(options)` returning the element's real type); one CSS class convention per widget;
+  the colours, font sizes and radii named once instead of repeated as literals (27 uses of #ffffff, 25 of
+  #0f6cbd, L25); a short README of the kit. No new widget, no framework. The screens look and move exactly as
+  in L24.
 
 ## Tasks
 
@@ -51,6 +69,8 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
 - [x] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop). Proof L24.
+- [ ] T10 (S8) Tooling, dead code, experiments, import direction, complexity. delegated (context backstop).
+- [ ] T11 (S9) UI kit. delegated (context backstop), after T10: it moves the same files.
 
 ## Log
 
@@ -250,3 +270,12 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   mode, never Word's markup view; the Word 2016 of the test was in "Simple markup". Not matched: amber
   sketch lines while the hub writes, the notice icon, the select's chevron, ellipsis on the instructions
   excerpt. Not compared in Word 2016: error and not-ready screens, the restoring skeleton, the card in detail.
+- L25 (2026-12-16, user + evidence) Asked whether I built my own UI toolkit: yes (about 2,900 lines, no framework,
+  because Fluent UI 9 does not run in Internet Explorer 11); offered to evaluate Fluent UI 8; the user: "No, más
+  bien quisiera que estandarices la librería que creaste por tu cuenta" and the clean-up of S8, then "terminas
+  eso, yo creo que ya podemos pasar con despliegue de siguiente release". `dharness sync` (1.16.0) ran here:
+  fallow reports 7 unused files, 39 unused exports, 53 unused type exports, 1 unused devDependency, 18
+  functions above the complexity threshold, 0 duplicates; ESLint needs a TypeScript parser. Audit: e2e/mode.ts,
+  space.ts, tracking.ts are experiments nothing ships or runs; `attr()` in src/ui/dom.ts has no caller; the
+  domain imports upward (analysis, diagnostics, preferences from ../hub; results from ../flow); chips are
+  built four ways and notices five; mountApp is 602 lines and createFlow 412.
