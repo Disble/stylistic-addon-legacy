@@ -208,3 +208,14 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   kept by this add-in is not seen by the main add-in after a Word upgrade (settings are per add-in id).
 - L20 (2026-12-16, user) "Confirmo, pública la estable del addon legacy". 0.1.0 released as stable: with only a
   beta, a hub on the stable channel offered nothing to a Word 2016 ("Download: Not offered").
+- L21 (2026-12-16, defect, reproduced) First analysis with a real provider on Word 16.0.9126 (OpenCode Go, Claude
+  Haiku 5.5): the pane stayed on "Revisión rápida" for ever while the server had finished in about 20 seconds.
+  Cause: Internet Explorer 11 answers a repeated GET from its cache when the server names no cache rule, and
+  the hub's API names none, so every poll after the first read the first answer. Fix: `xhrRequest` gives each
+  GET an address of its own (`_=` query). Proven in the VM with an on-screen request log (removed): 19 polls,
+  the last "completed"; the document got 12 tracked revisions and 6 comments by "Stylistic". The unit tests
+  missed it because they replace the transport. Released 0.1.0 has the defect.
+- L22 (2026-12-16, user) On the analysing screen in Word 2016: "la animación no funciona", "todos los textos se
+  superponen, no como en el original, hay mucho que pulir"; "a nivel de UI no puedo aceptar paridad y a nivel
+  de funcionalidad tampoco hay paridad porque no está funcionando". Parity is not accepted; the screens must
+  be compared side by side with the main add-in in the real Word 2016, not judged from tests.

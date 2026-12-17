@@ -155,11 +155,19 @@ function problemDetail(response: HttpResponse): string {
   return 'HTTP ' + response.status
 }
 
-/** The request the pane uses inside Word's Internet Explorer 11 webview. */
+let requestCount = 0
+
+/**
+ * The request the pane uses inside Word's Internet Explorer 11 webview. That browser answers a GET it has seen
+ * from its cache when the server names no cache rule, so a poll would read the first answer for ever: every
+ * GET gets an address of its own.
+ */
 export const xhrRequest: RequestFn = function (request) {
   return new Promise<HttpResponse>(function (resolve, reject) {
     const xhr = new XMLHttpRequest()
-    xhr.open(request.method, request.url, true)
+    requestCount += 1
+    const fresh = (request.url.indexOf('?') < 0 ? '?' : '&') + '_=' + new Date().getTime().toString(36) + requestCount.toString(36)
+    xhr.open(request.method, request.method === 'GET' ? request.url + fresh : request.url, true)
     for (const name in request.headers) {
       if (Object.prototype.hasOwnProperty.call(request.headers, name)) xhr.setRequestHeader(name, request.headers[name] as string)
     }

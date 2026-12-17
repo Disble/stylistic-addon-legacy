@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { createHub, readToken } from './hub'
+import { describe, expect, it, vi } from 'vitest'
+import { createHub, readToken, xhrRequest } from './hub'
 import type { HttpRequest, HttpResponse } from './hub'
 
 function reply(status: number, body: unknown): HttpResponse {
@@ -257,4 +257,51 @@ describe('readToken', () => {
       readToken(page('<meta name="stylistic-hub-token" content="  ">'))
     }).toThrow(/token de Stylistic Hub/)
   })
+})
+
+describe('the request inside Internet Explorer 11', () => {
+  /** Records what each request opened; Internet Explorer answers a repeated GET address from its cache. */
+  function withFakeXhr(run: (opened: { method: string; url: string }[]) => Promise<void>): Promise<void> {
+    const opened: { method: string; url: string }[] = []
+    class FakeXhr {
+      status = 200
+      responseText = '{}'
+      onload: (() => void) | null = null
+      open(method: string, url: string) {
+        opened.push({ method: method, url: url })
+      }
+      setRequestHeader() {}
+      send() {
+        if (this.onload) this.onload()
+      }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXhr)
+    return run(opened).then(
+      () => {
+        vi.unstubAllGlobals()
+      },
+      (error) => {
+        vi.unstubAllGlobals()
+        throw error
+      }
+    )
+  }
+
+  it('gives every GET an address of its own, so a poll is never answered from the cache', () =>
+    withFakeXhr(async (opened) => {
+      const get: HttpRequest = { method: 'GET', url: 'https://hub/api/v1/analyses/a1', headers: {} }
+      await xhrRequest(get)
+      await xhrRequest(get)
+      await xhrRequest({ method: 'GET', url: 'https://hub/api/v1/analyses?status=running', headers: {} })
+      expect(opened[0]?.url).toMatch(/^https:\/\/hub\/api\/v1\/analyses\/a1\?_=\w+$/)
+      expect(opened[1]?.url).toMatch(/^https:\/\/hub\/api\/v1\/analyses\/a1\?_=\w+$/)
+      expect(opened[1]?.url).not.toBe(opened[0]?.url)
+      expect(opened[2]?.url).toMatch(/^https:\/\/hub\/api\/v1\/analyses\?status=running&_=\w+$/)
+    }))
+
+  it('leaves the address of a POST as it is', () =>
+    withFakeXhr(async (opened) => {
+      await xhrRequest({ method: 'POST', url: 'https://hub/api/v1/feedback', headers: {}, body: '{}' })
+      expect(opened).toEqual([{ method: 'POST', url: 'https://hub/api/v1/feedback' }])
+    }))
 })
