@@ -25,6 +25,18 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - S6 Module. "Todo será un nuevo módulo de Word." Separate repo (decided, L3). "no sería un add-on que se
   sirve por defecto como los normales. Siempre usaríamos el add-on de toda la vida, pero pues el legacy es para
   cosas legacy, como un Word de 2016".
+- S7 Same look. "busca la máxima paridad posible entre addon legacy y addon en features y UI/UX"; on the real
+  screens (L22): "la animación no funciona", "todos los textos se superponen, no como en el original, hay mucho
+  que pulir". Each pane screen is built like the main add-in's: same elements in the same order, same sizes,
+  spacing, colours, icons and texts, and the same motion, as far as Internet Explorer 11 allows. Reference:
+  the main add-in's source (`../stylistic-addon/src/taskpane`) and its captures in `E:/vm/shots/original/`
+  (idle.png, s1.png and s2.png for an analysis from start to result, settings.png). Seen different so far
+  (L23): the idle screen; the analysing screen (illustration large and above the steps, with the page lines,
+  the sweeping line, the quill that moves with the stage and the sparkles; six 32px circles with an icon each,
+  a track that fills, and only the active step's name shown; stage title and detail under the steps; section
+  and category pills; full-width Cancel); the result (green notice "6 cambios marcados en tu documento" with its
+  detail). Acceptance: side by side in Word 16.0.9126 against those captures, no overlapping text at the
+  pane's width (about 320px), motion visibly running.
 
 ## Tasks
 
@@ -38,6 +50,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
+- [ ] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop).
 
 ## Log
 
@@ -219,3 +232,10 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   superponen, no como en el original, hay mucho que pulir"; "a nivel de UI no puedo aceptar paridad y a nivel
   de funcionalidad tampoco hay paridad porque no está funcionando". Parity is not accepted; the screens must
   be compared side by side with the main add-in in the real Word 2016, not judged from tests.
+- L23 (2026-12-16, evidence) Main add-in 1.4.2 captured in an own Word 16.0.20625 instance on the dev machine with
+  the same invented text; frames in E:/vm/shots/original/. Explorer map: the original has no CSS file (Fluent
+  makeStyles), screen root AnalysisProgressHero, stepper AnalysisJourney (grid of six, 32px circles, only the
+  active label visible, others screen-reader only), illustration AnalysisQuillStage, keyframes in
+  AnalysisWaitingMotion.constants.ts. The legacy shows all six labels in 48px cells (overlap) and has no
+  equivalent of most of the motion. The original's document shows the revisions struck through; the legacy's
+  Word 2016 showed the final text (view "Simple markup"): cause not yet known.
