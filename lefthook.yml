@@ -1,0 +1,13 @@
+# The dharness gate (ESLint, fallow) runs from .dharness/lefthook.yml.
+extends:
+  - .dharness/lefthook.yml
+
+pre-commit:
+  parallel: true
+  commands:
+    typecheck:
+      glob: '*.{ts,tsx}'
+      run: bun run typecheck
+    test:
+      glob: '*.{ts,tsx}'
+      run: bun run test

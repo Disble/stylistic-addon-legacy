@@ -1,3 +1,33 @@
 {
-  "extends": [".dharness/fallow.jsonc"]
+  "extends": [".dharness/fallow.jsonc"],
+  "entry": ["src/taskpane.ts", "e2e/e2e.ts", "src/taskpane.css"],
+  // The build script is a tool, not code that ships: its imports (acorn, esbuild) are dev tools.
+  "supportEntry": ["scripts/build.ts"],
+  "ignorePatterns": [".dharness/**"],
+  // Imports point one way: lib <- domain <- hub, word <- flow <- ui <- taskpane. A layer imports only from the
+  // layers to its left; hub and word are siblings and never import each other.
+  "boundaries": {
+    "zones": [
+      { "name": "lib", "patterns": ["lib/**"] },
+      { "name": "domain", "patterns": ["src/domain/**"] },
+      { "name": "hub", "patterns": ["src/hub*.ts"] },
+      { "name": "word", "patterns": ["src/word*.ts"] },
+      { "name": "flow", "patterns": ["src/flow*.ts"] },
+      { "name": "ui", "patterns": ["src/ui/**"] },
+      { "name": "taskpane", "patterns": ["src/taskpane*.ts", "src/pane*.ts", "src/version*.ts"] },
+      { "name": "e2e", "patterns": ["e2e/**"] },
+      { "name": "scripts", "patterns": ["scripts/**"] }
+    ],
+    "rules": [
+      { "from": "lib", "allow": [] },
+      { "from": "domain", "allow": ["lib"] },
+      { "from": "hub", "allow": ["domain", "lib"] },
+      { "from": "word", "allow": ["domain", "lib"] },
+      { "from": "flow", "allow": ["hub", "word", "domain", "lib"] },
+      { "from": "ui", "allow": ["flow", "hub", "word", "domain", "lib"] },
+      { "from": "taskpane", "allow": ["ui", "flow", "hub", "word", "domain", "lib"] },
+      { "from": "e2e", "allow": ["word", "domain", "lib"] },
+      { "from": "scripts", "allow": [] }
+    ]
+  }
 }

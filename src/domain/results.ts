@@ -1,16 +1,11 @@
 // What the results screen derives from the flow's items: groups, chips, counts and the sentences the main add-in
 // writes about them (ResultsPanelStore, ResultsSummaryChips, SuggestionProgressSummary, ResultsSummaryStrip).
-import type { Item } from '../flow'
+import type { Item } from './item.types'
+import type { CardGroup, Filter, Chip, ChipSpec, ReviewProgress } from './results.types'
+import { GROUP_ORDER, CHIP_SPECS, STRIP_PROFILE_PENDING, STRIP_PROFILE_DONE, STRIP_REVIEW_NOTE } from './results.constants'
+import { severityBucket, plural } from './results.helpers'
 
-export type CardGroup = 'active' | 'processed' | 'failed'
-export type Filter = 'all' | 'high' | 'medium' | 'low' | 'accepted' | 'rejected' | 'failed'
-export type Tone = 'neutral' | 'danger' | 'warning' | 'brand' | 'success'
-
-export const GROUP_LABELS: { [group: string]: string } = { active: 'Por revisar', processed: 'Revisadas', failed: 'No aplicadas' }
-export const GROUP_ORDER: CardGroup[] = ['active', 'processed', 'failed']
-export const NO_RESULTS_MESSAGE = 'No hay sugerencias para mostrar.'
-export const NO_RESULTS_IN_FILTER_MESSAGE = 'Sin sugerencias en este filtro.'
-
+/** The group a card belongs to. */
 export function groupOf(item: Item): CardGroup {
   if (item.status === 'failed') return 'failed'
   if (item.status === 'accepted' || item.status === 'rejected' || item.status === 'closed') return 'processed'
@@ -41,36 +36,7 @@ export function bucketOf(item: Item, resolving: { [id: string]: boolean }): Filt
   return severityBucket(item)
 }
 
-function severityBucket(item: Item): Filter {
-  const severity = item.suggestion.severity
-  return severity === 'high' || severity === 'medium' ? severity : 'low'
-}
-
-export interface ChipSpec {
-  filter: Filter
-  label: string
-  tone: Tone
-  ariaPrefix: string
-}
-
-export const CHIP_SPECS: ChipSpec[] = [
-  { filter: 'all', label: 'Todas', tone: 'neutral', ariaPrefix: 'Mostrar todas las sugerencias' },
-  { filter: 'high', label: 'Alta', tone: 'danger', ariaPrefix: 'Mostrar sugerencias de severidad alta' },
-  { filter: 'medium', label: 'Media', tone: 'warning', ariaPrefix: 'Mostrar sugerencias de severidad media' },
-  { filter: 'low', label: 'Baja', tone: 'brand', ariaPrefix: 'Mostrar sugerencias de severidad baja' },
-  { filter: 'accepted', label: 'Aceptadas', tone: 'success', ariaPrefix: 'Mostrar sugerencias aceptadas' },
-  { filter: 'rejected', label: 'Rechazadas', tone: 'neutral', ariaPrefix: 'Mostrar sugerencias rechazadas' },
-  { filter: 'failed', label: 'No aplicadas', tone: 'warning', ariaPrefix: 'Mostrar sugerencias no aplicadas' }
-]
-
-export interface Chip {
-  filter: Filter
-  label: string
-  count: number
-  ariaLabel: string
-  tone: Tone
-}
-
+/** How many cards each filter shows. */
 export function countBuckets(items: Item[], resolving: { [id: string]: boolean }): { [filter: string]: number } {
   const counts: { [filter: string]: number } = { all: items.length, high: 0, medium: 0, low: 0, accepted: 0, rejected: 0, failed: 0 }
   for (let i = 0; i < items.length; i++) counts[bucketOf(items[i] as Item, resolving)] = (counts[bucketOf(items[i] as Item, resolving)] || 0) + 1
@@ -91,6 +57,7 @@ export function buildChips(counts: { [filter: string]: number }, summary: string
   return chips
 }
 
+/** The items the filter shows. */
 export function filterItems(items: Item[], filter: Filter, resolving: { [id: string]: boolean }): Item[] {
   if (filter === 'all') return items
   return items.filter(function (item) {
@@ -103,22 +70,9 @@ export function effectiveFilter(filter: Filter, counts: { [filter: string]: numb
   return filter === 'all' || (counts[filter] || 0) > 0 ? filter : 'all'
 }
 
-function plural(count: number, singular: string, many: string): string {
-  return count === 1 ? singular : many
-}
-
-export interface Progress {
-  applied: number
-  resolved: number
-  remaining: number
-  notFound: number
-  failedOther: number
-  chunkErrors: number
-}
-
 /** The progress of the review over the items: applied are the ones that reached Word. */
-export function progressOf(items: Item[], resolving: { [id: string]: boolean }, chunkErrors: number): Progress {
-  const progress: Progress = { applied: 0, resolved: 0, remaining: 0, notFound: 0, failedOther: 0, chunkErrors: chunkErrors }
+export function progressOf(items: Item[], resolving: { [id: string]: boolean }, chunkErrors: number): ReviewProgress {
+  const progress: ReviewProgress = { applied: 0, resolved: 0, remaining: 0, notFound: 0, failedOther: 0, chunkErrors: chunkErrors }
   for (let i = 0; i < items.length; i++) {
     const item = items[i] as Item
     if (item.status === 'failed') {
@@ -134,7 +88,7 @@ export function progressOf(items: Item[], resolving: { [id: string]: boolean }, 
 }
 
 /** The sentence under the chips: how much review work remains (buildSuggestionProgressSummaryText). */
-export function summaryText(progress: Progress, isSelection: boolean): string {
+export function summaryText(progress: ReviewProgress, isSelection: boolean): string {
   const scope = isSelection ? 'Sobre selección — ' : ''
   let text: string
   if (progress.applied === 0) {
@@ -164,10 +118,6 @@ export function isReviewFinished(items: Item[], resolving: { [id: string]: boole
   }
   return any
 }
-
-export const STRIP_REVIEW_NOTE = 'Revísalos aquí o con el control de cambios de Word.'
-const STRIP_PROFILE_PENDING = 'Tu perfil de estilo se actualiza en segundo plano.'
-const STRIP_PROFILE_DONE = 'Tu perfil de estilo ya está al día.'
 
 /** The green strip's two lines: how many changes were marked and how the style profile stands. */
 export function stripCopy(markedCount: number, profile: string | undefined): { title: string; note: string } {
@@ -200,7 +150,7 @@ export function applyStatusMessage(items: Item[], isSelection: boolean): string 
   return 'Ninguna sugerencia pudo aplicarse al documento actual.'
 }
 
+/** The toast text after cards were discarded. */
 export function discardToastMessage(count: number): string {
   return count === 1 ? '1 sugerencia descartada' : count + ' sugerencias descartadas'
 }
-

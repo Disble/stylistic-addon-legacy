@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { resolveSubtype } from './subtype'
-import type { Suggestion } from './suggestion'
+import type { Suggestion } from './suggestion.types'
 
+/** Builds a suggestion from overrides. */
 function make(overrides: Partial<Suggestion>): Suggestion {
   return { id: 's', context: 'c', anchor: 'a', suggestedText: '', justification: 'j', category: 'k', severity: 'low', type: 'track-change', ...overrides }
 }

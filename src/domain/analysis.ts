@@ -1,15 +1,7 @@
-import type { HubChunk } from '../hub'
-import type { Suggestion } from './suggestion'
-
-export const NO_SUGGESTIONS_MESSAGE = 'No se encontraron sugerencias editoriales.'
-export const UNKNOWN_CAUSE = 'el backend no informó la causa'
-export const HUB_NOT_READY_MESSAGE = 'El hub no puede analizar en este momento.'
-
-function byIndex(chunks: HubChunk[]): HubChunk[] {
-  return chunks.slice().sort(function (a, b) {
-    return parseInt(a.id, 10) - parseInt(b.id, 10)
-  })
-}
+import type { HubChunk } from './hubWire.types'
+import type { Suggestion } from './suggestion.types'
+import { byIndex } from './analysis.helpers'
+import { UNKNOWN_CAUSE, NO_SUGGESTIONS_MESSAGE } from './analysis.constants'
 
 /** Every suggestion of an analysis, in chunk order (collectAnalysisSuggestions). */
 export function collectSuggestions(chunks: HubChunk[]): Suggestion[] {
@@ -46,7 +38,7 @@ export function userMessage(error: unknown): string {
     if (typeof error === 'string') return error
     try {
       return JSON.stringify(error)
-    } catch (ignored) {
+    } catch {
       return 'Error no serializable'
     }
   }

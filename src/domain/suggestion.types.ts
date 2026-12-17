@@ -1,8 +1,8 @@
 /** Supported editorial severity levels. */
-export type SuggestionSeverity = 'high' | 'medium' | 'low'
+type SuggestionSeverity = 'high' | 'medium' | 'low'
 
 /** How a suggestion is materialized in Word. */
-export type SuggestionType = 'track-change' | 'comment-only'
+type SuggestionType = 'track-change' | 'comment-only'
 
 /** A single editorial suggestion received from the analysis backend. */
 export interface Suggestion {

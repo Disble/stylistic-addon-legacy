@@ -1,14 +1,6 @@
-import type { Suggestion } from './suggestion'
-
-export type Subtype = { kind: 'replace'; text: string } | { kind: 'bold' } | { kind: 'italic' } | { kind: 'comment' }
-
-function startsWith(text: string, prefix: string): boolean {
-  return text.slice(0, prefix.length) === prefix
-}
-
-function endsWith(text: string, suffix: string): boolean {
-  return text.length >= suffix.length && text.slice(text.length - suffix.length) === suffix
-}
+import type { Suggestion } from './suggestion.types'
+import type { Subtype } from './subtype.types'
+import { startsWith, endsWith } from './subtype.helpers'
 
 /**
  * How a suggestion is applied. The backend encodes typography as markdown in `suggestedText`

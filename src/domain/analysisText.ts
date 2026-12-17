@@ -1,25 +1,5 @@
-/** One document paragraph as read from Word. */
-export interface SourceParagraph {
-  text: string
-  /** Indented and not a Title or Heading: the analysis text marks it with a tab. */
-  indented: boolean
-}
-
-/** Where one paragraph's own text sits inside the analysis text. */
-export interface ParagraphSpan {
-  /** Offset of its first own character (after any added tab). */
-  start: number
-  /** Offset just past its last own character. */
-  end: number
-}
-
-export interface AnalysisText {
-  text: string
-  paragraphs: ParagraphSpan[]
-}
-
-export const PARAGRAPH_SEPARATOR = '\n\n'
-export const INDENT_MARK = '\t'
+import type { SourceParagraph, AnalysisText, ParagraphSpan } from './analysisText.types'
+import { PARAGRAPH_SEPARATOR, INDENT_MARK } from './analysisText.constants'
 
 /**
  * The text sent to analysis: a tab before an indented, non-empty paragraph that does not already

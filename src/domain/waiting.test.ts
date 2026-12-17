@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Suggestion } from './suggestion'
-import { beginWaiting, categoryKey, categoryLabel, deriveWaitingView, enterLocating, recordMarking, recordProgress, tallyCategories } from './waiting'
+import type { Suggestion } from './suggestion.types'
+import { beginWaiting, deriveWaitingView, enterLocating, recordMarking, recordProgress } from './waiting'
+import { categoryKey, categoryLabel, tallyCategories } from './waiting.helpers'
 
+/** Builds a suggestion with a category. */
 function s(id: string, category: string, type = 'track-change'): Suggestion {
   return { id: id, context: 'c', anchor: 'ancla ' + id, justification: 'por qué', category: category, severity: 'low', type: type as Suggestion['type'], suggestedText: 'nuevo' }
 }

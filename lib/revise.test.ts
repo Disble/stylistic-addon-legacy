@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { fixture, wrapBody } from './fixtures/wrap'
-import { bodyOf, W } from './package'
+import { bodyOf } from './package'
+import { W } from './package.constants'
 import { paragraphs } from './read'
 import { serialize } from './xml'
-import { commentAt, commentOn, formatTracked, replaceTracked, UnsupportedContent } from './revise'
+import { commentAt, commentOn, formatTracked, replaceTracked } from './revise'
+import { UnsupportedContent } from './unsupportedContent'
 
+/** The author and date every change is made with. */
 const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z' }
+/** The attributes every tracked change carries. */
 const A = 'w:author="Stylistic" w:date="2026-12-16T12:00:00Z"'
 
 describe('replaceTracked', () => {

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Flow, FlowState, Item } from '../flow'
-import type { Hub } from '../hub'
+import type { Flow, FlowState } from '../flow.types'
+import type { Item } from '../domain/item.types'
+import type { Hub } from '../hub.types'
 import { createLocalPreferences } from '../domain/preferences'
 import { mountApp } from './app'
-import type { AppEnv } from './app'
+import type { AppEnv } from './app.types'
 
+/** Builds a card item for the tests. */
 function item(id: string, status: Item['status'], extra: Partial<Item> = {}, type = 'track-change'): Item {
   return {
     suggestion: { id: id, context: 'c', anchor: 'ancla ' + id, justification: 'por qué ' + id, category: 'Estilo', severity: 'high', type: type as Item['suggestion']['type'], suggestedText: 'nuevo ' + id },
@@ -14,6 +16,7 @@ function item(id: string, status: Item['status'], extra: Partial<Item> = {}, typ
   }
 }
 
+/** The mounted pane and what it recorded. */
 interface Harness {
   root: HTMLElement
   push(state: FlowState): void
@@ -23,6 +26,7 @@ interface Harness {
   settle(): Promise<void>
 }
 
+/** Mounts the pane with fake ports. */
 function mount(options: { restored?: boolean; resolveFails?: boolean; selection?: string } = {}): Harness {
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -65,6 +69,7 @@ function mount(options: { restored?: boolean; resolveFails?: boolean; selection?
   }
 }
 
+/** The texts of the elements the selector finds. */
 function text(root: HTMLElement, selector: string): string[] {
   const out: string[] = []
   const nodes = root.querySelectorAll(selector)
@@ -72,6 +77,7 @@ function text(root: HTMLElement, selector: string): string[] {
   return out
 }
 
+/** Clicks the n-th element the selector finds. */
 function click(root: HTMLElement, selector: string, index = 0): void {
   ;(root.querySelectorAll(selector)[index] as HTMLElement).click()
 }

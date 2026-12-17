@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CHUNK_SIZE, splitText } from './chunker'
+import { MAX_CHUNK_SIZE } from './chunker.constants'
+import { splitText } from './chunker'
 
+/** A text of `n` letters. */
 function letters(n: number): string {
   return new Array(n + 1).join('a')
 }

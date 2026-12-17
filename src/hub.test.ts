@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createHub, readToken, xhrRequest } from './hub'
-import type { HttpRequest, HttpResponse } from './hub'
+import { createHub, readToken } from './hub'
+import { xhrRequest } from './hub.helpers'
+import type { HttpRequest, HttpResponse } from './hub.types'
 
+/** A hub reply with a status and a JSON body. */
 function reply(status: number, body: unknown): HttpResponse {
   return { status: status, body: JSON.stringify(body) }
 }
@@ -20,6 +22,7 @@ function fake(answer: (request: HttpRequest, count: number) => HttpResponse | Er
   return { request: request, seen: seen }
 }
 
+/** A hub client over a scripted transport. */
 function hubWith(
   answer: (request: HttpRequest, count: number) => HttpResponse | Error,
   waits: number[] = []
@@ -37,7 +40,9 @@ function hubWith(
   return { hub: hub, seen: transport.seen, waits: waits }
 }
 
+/** A running analysis as the hub returns it. */
 const analysis = { id: 'a1', documentId: 'd', status: 'running', chunks: [], progress: null, profile: 'pending' }
+/** A request body with a title. */
 const body = { genre: 'general' as const, title: 'My book', chunks: [{ id: '0', text: 'Hola' }] }
 
 describe('hub client', () => {

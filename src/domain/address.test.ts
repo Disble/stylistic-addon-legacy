@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { addressSuggestions } from './address'
 import { buildAnalysisText } from './analysisText'
-import type { Suggestion } from './suggestion'
+import type { Suggestion } from './suggestion.types'
 
+/** Builds a suggestion for the tests. */
 function suggestion(overrides: Partial<Suggestion> & { id: string }): Suggestion {
   return { context: '', anchor: '', suggestedText: '', justification: 'why', category: 'Estilo', severity: 'low', type: 'track-change', ...overrides }
 }
 
+/** Builds the analysis text of the given paragraphs. */
 function analysisOf(...texts: string[]) {
   return buildAnalysisText(texts.map((text) => ({ text: text, indented: false })))
 }
 
+/** The refusal a suggestion that crosses paragraphs gets. */
 const PARAGRAPH_REFUSAL = { reason: 'unsupported-paragraph-edit', message: 'Los cambios entre párrafos aún no se pueden aplicar.' }
 
 describe('addressSuggestions', () => {

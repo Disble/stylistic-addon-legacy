@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildAnalysisText } from './analysisText'
 
+/** The paragraphs the analysis text is built from. */
 const source = [
   { text: 'Plain', indented: false },
   { text: 'Indented', indented: true },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildApplyFailureBody, toReportedReason } from './diagnostics'
 
+/** The host an apply-failure report names. */
 const CONTEXT = { addinVersion: '0.1.0', platform: 'PC', version: '16.0.9126' }
 
 describe('toReportedReason', () => {

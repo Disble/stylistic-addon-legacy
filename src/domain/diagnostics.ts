@@ -1,27 +1,7 @@
-import type { ApplyFailureBody } from '../hub'
-
-/** Hub contract limits (HubApplyFailureDiagnosticsAdapter.constants). */
-export const APPLY_FAILURE_MESSAGE_MAX_LENGTH = 500
-export const APPLY_FAILURE_LABEL_MAX_LENGTH = 64
-export const APPLY_FAILURE_APPLIED_BEFORE_MAX_COUNT = 200
-export const APPLY_FAILURE_UNKNOWN_LABEL = 'unknown'
-
-/** One suggestion that did not reach the document, as the flow knows it. */
-export interface ApplyFailure {
-  suggestionId: string
-  reason: string
-  stage?: 'context' | 'anchor'
-  message: string
-  /** Ids of the suggestions this run had already marked when this one failed. */
-  appliedBefore?: string[]
-}
-
-/** The add-in and the Word that took the report. */
-export interface DiagnosticsContext {
-  addinVersion: string
-  platform: string
-  version: string
-}
+import type { ApplyFailureBody } from './hubWire.types'
+import type { ApplyFailure, DiagnosticsContext } from './diagnostics.types'
+import { label } from './diagnostics.helpers'
+import { APPLY_FAILURE_MESSAGE_MAX_LENGTH, APPLY_FAILURE_LABEL_MAX_LENGTH, APPLY_FAILURE_APPLIED_BEFORE_MAX_COUNT } from './diagnostics.constants'
 
 /**
  * What the hub is told for a failure reason, or undefined when it is not reported. A text the paragraph no longer
@@ -40,11 +20,6 @@ export function toReportedReason(reason: string): ApplyFailureBody['reason'] | u
     default:
       return undefined
   }
-}
-
-function label(value: string, maxLength: number): string {
-  const trimmed = (value || '').replace(/^\s+|\s+$/g, '')
-  return trimmed === '' ? APPLY_FAILURE_UNKNOWN_LABEL : trimmed.slice(0, maxLength)
 }
 
 /** The hub body for one failure, within the contract's limits; undefined when the reason is not reported. */

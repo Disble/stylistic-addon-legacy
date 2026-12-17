@@ -69,7 +69,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
 - [x] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop). Proof L24.
-- [ ] T10 (S8) Tooling, dead code, experiments, import direction, complexity. delegated (context backstop).
+- [x] T10 (S8) Tooling, dead code, experiments, import direction, complexity. delegated (context backstop). Proof L26.
 - [ ] T11 (S9) UI kit. delegated (context backstop), after T10: it moves the same files.
 
 ## Log
@@ -279,3 +279,11 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   space.ts, tracking.ts are experiments nothing ships or runs; `attr()` in src/ui/dom.ts has no caller; the
   domain imports upward (analysis, diagnostics, preferences from ../hub; results from ../flow); chips are
   built four ways and notices five; mountApp is 602 lines and createFlow 412.
+- L26 (2026-12-16, evidence) T10. The dharness ESLint layer reported 682 errors once TypeScript parsed (316
+  colocation, 352 JSDoc, 14 file length and unused variables); met in full, as in the hub: modules split into
+  `x.ts` + `x.types.ts` + `x.constants.ts` + `x.helpers.ts`. Removed e2e/mode.ts, space.ts, tracking.ts and
+  src/domain/suggestion.ts; `export` dropped from about 76 symbols; no suppression comment anywhere. Wire types
+  moved down to src/domain (hubWire.types.ts, target.types.ts, item.types.ts); boundaries declared in
+  .fallowrc.json. `mountApp` (602 lines) became appState/appActions/appFeedback/appSettings/appChrome/
+  appViews/appDraw. Observed by the parent on the staged tree: 239 tests in 22 files, `dharness check` exit 0,
+  `build:module` ES5. Tests changed only in import paths and a split of flow.test.ts (over 500 lines).

@@ -1,34 +1,19 @@
-import { bodyOf, W } from './package'
+import { bodyOf } from './package'
+import { W } from './package.constants'
+import { leafText, isContainer } from './read.helpers'
 
-function isW(node: Node, name: string): boolean {
-  return node.nodeType === 1 && (node as Element).localName === name && (node as Element).namespaceURI === W
-}
-
-const CONTAINERS = ['p', 'r', 'ins', 'sdt', 'sdtContent', 'hyperlink', 'smartTag']
-
+/** The text of an element as the user sees it, deletions left out. */
 export function shownText(node: Element): string {
   let out = ''
   for (let c = node.firstChild; c; c = c.nextSibling) {
-    if (isW(c, 't')) {
-      out += c.textContent || ''
-    } else if (isW(c, 'tab')) {
-      out += '\t'
-    } else if (isW(c, 'br') || isW(c, 'cr')) {
-      out += '\n'
-    } else if (isW(c, 'noBreakHyphen')) {
-      out += '‑'
-    } else {
-      for (let i = 0; i < CONTAINERS.length; i++) {
-        if (isW(c, CONTAINERS[i] as string)) {
-          out += shownText(c as Element)
-          break
-        }
-      }
-    }
+    const leaf = leafText(c)
+    if (leaf !== undefined) out += leaf
+    else if (isContainer(c)) out += shownText(c as Element)
   }
   return out
 }
 
+/** The paragraphs of a package with their text as shown. */
 export function paragraphs(ooxml: string): { text: string }[] {
   const ps = bodyOf(ooxml).getElementsByTagNameNS(W, 'p')
   const result: { text: string }[] = []

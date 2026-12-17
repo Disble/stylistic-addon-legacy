@@ -1,30 +1,15 @@
 // The only file that talks to Office.js. It uses WordApi 1.1 calls alone: the paragraph collection, search,
 // getOoxml, insertOoxml and content controls. Everything else is done on the XML by lib/.
 import { paragraphs } from '../lib/read'
-import { resolve } from '../lib/resolve'
-import { AMBIGUOUS_MESSAGE } from './domain/address'
+import type { Target, Change } from './domain/target.types'
+import type { Meta } from '../lib/revise.types'
 import { occurrencesMatch } from './domain/occurrences'
-import { commentAt, commentOn, formatTracked, replaceTracked } from '../lib/revise'
-import type { Meta } from '../lib/revise'
+import { AMBIGUOUS_MESSAGE } from './domain/address.constants'
+import { resolve } from '../lib/resolve'
+import { byWord, rewrite, newUuid } from './word.helpers'
+import { HEADING_STYLE, DOCUMENT_UUID_KEY, UUID_PATTERN, URL_WITH_SCHEME, WORD_EXTENSION, LEDGER_KEY } from './word.constants'
 
-/** Where a change goes: the n-th occurrence (from 0) of `text` in the paragraph at `paragraph`. */
-export interface Target {
-  paragraph: number
-  text: string
-  occurrence: number
-  /** How many hits of `text` the paragraph had when the analysis counted them; `apply` refuses any other count. */
-  occurrences?: number
-}
-
-export interface Change {
-  /** `replace` with an empty `text` deletes the target. */
-  kind: 'replace' | 'bold' | 'italic' | 'comment'
-  text?: string
-  comment?: string
-  /** Tag of the hidden content control left around the change, so it can be found again. */
-  tag: string
-}
-
+/** The target is not in the document. */
 export class TargetNotFound extends Error {
   constructor(message: string) {
     super(message)
@@ -34,7 +19,7 @@ export class TargetNotFound extends Error {
 }
 
 /** Word finds a different number of hits for the target than the analysis counted. */
-export class AmbiguousTarget extends Error {
+class AmbiguousTarget extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'AmbiguousTarget'
@@ -55,12 +40,6 @@ export function readParagraphs(): Promise<string[]> {
   })
 }
 
-function rewrite(ooxml: string, change: Change, meta: Meta): string {
-  if (change.kind === 'replace') return replaceTracked(ooxml, change.text || '', meta, change.comment)
-  if (change.kind === 'comment') return commentOn(ooxml, change.comment, meta)
-  return formatTracked(ooxml, change.kind, meta, change.comment)
-}
-
 /**
  * Whether Track Changes is on. WordApi 1.1 cannot read the mode and the body package does not carry it, so one
  * character is written at the end, looked at, and taken out; Word leaves no revision behind in either mode.
@@ -77,17 +56,6 @@ export function isTrackingOn(): Promise<boolean> {
       })
     })
   })
-}
-
-// With Track Changes on, Word tracks a package we insert as the user's own edit on top of the revisions in
-// it. So there the edit is a plain one and Word does the tracking, under the user's name. A comment can then
-// only sit at a point: re-inserting the commented text would be tracked as a replacement.
-function byWord(range: Word.Range, change: Change, meta: Meta): void {
-  let marked = range
-  if (change.kind === 'replace') marked = range.insertText(change.text || '', 'Replace')
-  if (change.kind === 'bold') range.font.bold = true
-  if (change.kind === 'italic') range.font.italic = true
-  if (change.comment) marked.insertOoxml(commentAt(change.comment, meta), 'End')
 }
 
 /**
@@ -145,10 +113,6 @@ export function resolveChange(tag: string, action: 'accept' | 'reject'): Promise
     })
   })
 }
-
-// Title and Heading styles are not indented text. WordApi 1.1 has only the style's name (the built-in id is 1.3),
-// and Word gives it in the interface language, so the English and Spanish names are both read.
-const HEADING_STYLE = /^(title|heading\s*\d+|t[ií]tulo(\s*\d+)?)$/i
 
 /** The body's paragraphs in order, with whether the analysis text marks them as indented. */
 export function readDocument(): Promise<{ text: string; indented: boolean }[]> {
@@ -220,7 +184,7 @@ export function hostInfo(): { platform: string; version: string } {
   try {
     const diagnostics = Office.context.diagnostics
     return { platform: String(diagnostics.platform), version: String(diagnostics.version) }
-  } catch (error) {
+  } catch {
     return { platform: 'unknown', version: 'unknown' }
   }
 }
@@ -237,7 +201,7 @@ export function preferenceStorage(): { get(key: string): string | undefined; set
       storage.setItem('stylistic.probe', '1')
       storage.removeItem('stylistic.probe')
       return storage
-    } catch (error) {
+    } catch {
       return undefined
     }
   }
@@ -263,28 +227,6 @@ export function preferenceStorage(): { get(key: string): string | undefined; set
       })
     }
   }
-}
-
-const DOCUMENT_UUID_KEY = 'stylistic.document.uuid.v1'
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
-function hex(byte: number): string {
-  return (byte < 16 ? '0' : '') + byte.toString(16)
-}
-
-/** A random lower-case v4 UUID; Internet Explorer 11 has `msCrypto.getRandomValues`, not `randomUUID`. */
-function newUuid(): string {
-  const w = window as unknown as { crypto?: Crypto; msCrypto?: Crypto }
-  const source = w.crypto || w.msCrypto
-  if (!source || typeof source.getRandomValues !== 'function') {
-    throw new Error('No hay una API criptográfica disponible para generar documentUuid.')
-  }
-  const bytes = source.getRandomValues(new Uint8Array(16))
-  bytes[6] = ((bytes[6] as number) & 0x0f) | 0x40
-  bytes[8] = ((bytes[8] as number) & 0x3f) | 0x80
-  const parts: string[] = []
-  for (let i = 0; i < 16; i++) parts.push(hex(bytes[i] as number))
-  return parts.slice(0, 4).join('') + '-' + parts.slice(4, 6).join('') + '-' + parts.slice(6, 8).join('') + '-' + parts.slice(8, 10).join('') + '-' + parts.slice(10, 16).join('')
 }
 
 /** The document's stable id: the Office setting when it is a UUID, else a new one saved before it is returned. */
@@ -316,9 +258,6 @@ export function documentId(): Promise<string> {
   })
 }
 
-const WORD_EXTENSION = /\.(docx|docm|doc|dotx|dotm|dot|rtf|odt)$/i
-const URL_WITH_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i
-
 /** The file name without its Word extension; undefined for a document that was never saved. */
 export function documentTitle(): string | undefined {
   const location = Office.context.document.url
@@ -329,7 +268,7 @@ export function documentTitle(): string | undefined {
   if (isUrl) {
     try {
       name = decodeURIComponent(name)
-    } catch (error) {
+    } catch {
       return undefined
     }
   }
@@ -369,8 +308,6 @@ export function reveal(tag: string, target: Target): Promise<void> {
   })
 }
 
-const LEDGER_KEY = 'stylistic.review-ledger.v1'
-
 /**
  * The review ledger travels with the .docx, in the document's own settings (the main add-in uses a custom XML
  * part, which is WordApi 1.4). Written, needs Word.
@@ -380,6 +317,7 @@ export function loadLedger(): Promise<string | undefined> {
   return Promise.resolve(typeof saved === 'string' ? saved : undefined)
 }
 
+/** Stores the ledger text in the document. */
 export function saveLedger(text: string): Promise<void> {
   return new Promise<void>(function (resolve, reject) {
     const settings = Office.context.document.settings
@@ -419,7 +357,7 @@ export function watchSelection(callback: (text: string) => void): void {
     Office.context.document.addHandlerAsync(Office.EventType.DocumentSelectionChanged, read, function () {
       read()
     })
-  } catch (error) {
+  } catch {
     // Without the event the preview simply never shows.
   }
 }

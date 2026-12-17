@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { collectSuggestions, describeFailures, describeNoSuggestionsReason, userMessage } from './analysis'
-import type { HubChunk, HubSuggestion } from '../hub'
+import type { HubChunk, HubSuggestion } from './hubWire.types'
 
+/** Builds a chunk of a hub analysis. */
 function chunk(id: string, status: HubChunk['status'], suggestions: HubSuggestion[] = [], error?: string): HubChunk {
   const out: HubChunk = { id: id, status: status, suggestions: suggestions, dropped: 0 }
   if (error !== undefined) out.error = error
   return out
 }
 
+/** Builds a suggestion for the tests. */
 function suggestion(id: string): HubSuggestion {
   return { id: id, context: 'c', anchor: 'a', justification: 'j', category: 'estilo', severity: 'low', type: 'comment-only' }
 }

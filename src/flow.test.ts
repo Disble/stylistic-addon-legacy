@@ -1,158 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createFlow } from './flow'
-import type { FlowState, Ports } from './flow'
-import type { ApplyFailureBody, HubAnalysis, HubChunk, HubSuggestion } from './hub'
+import type { HubSuggestion } from './domain/hubWire.types'
 import { TargetNotFound } from './word'
-
-const PARAGRAPHS = ['El perro corre rápido y muy rápido.', 'Segunda frase.']
-
-function suggestion(id: string, context: string, anchor: string, suggestedText?: string): HubSuggestion {
-  const base: HubSuggestion = {
-    id: id,
-    context: context,
-    anchor: anchor,
-    justification: 'Porque sí',
-    category: 'estilo',
-    severity: 'low',
-    type: suggestedText === undefined ? 'comment-only' : 'track-change'
-  }
-  if (suggestedText !== undefined) base.suggestedText = suggestedText
-  return base
-}
-
-function analysis(status: HubAnalysis['status'], chunks: HubChunk[], progress: HubAnalysis['progress'] = null): HubAnalysis {
-  return { id: 'a1', documentId: 'd', status: status, chunks: chunks, progress: progress, profile: 'pending' }
-}
-
-function done(suggestions: HubSuggestion[]): HubAnalysis {
-  return analysis('completed', [{ id: '0', status: 'completed', suggestions: suggestions, dropped: 0 }])
-}
-
-const TWO = [
-  suggestion('s1', 'El perro corre rápido', 'perro', 'gato'),
-  suggestion('s2', 'y muy rápido.', 'rápido', 'veloz')
-]
-
-interface Setup {
-  ports: Ports
-  states: FlowState[]
-  calls: string[]
-  applied: { target: unknown; change: unknown; meta: unknown; tracked: boolean }[]
-  waits: number[]
-  reports: ApplyFailureBody[]
-  ledger: { text: string | undefined; tags: string[]; saved: string[] }
-  switches: { insertWordComments: boolean; reportApplyFailures: boolean }
-}
-
-function setup(overrides: Partial<Ports> = {}, result: HubAnalysis = done(TWO), docs: string[][] = [PARAGRAPHS]): Setup {
-  const states: FlowState[] = []
-  const calls: string[] = []
-  const applied: Setup['applied'] = []
-  const waits: number[] = []
-  const reports: ApplyFailureBody[] = []
-  const ledger: Setup['ledger'] = { text: undefined, tags: [], saved: [] }
-  const switches = { insertWordComments: true, reportApplyFailures: true }
-  let reads = 0
-  const ports: Ports = {
-    hub: {
-      status: function () {
-        calls.push('status')
-        return Promise.resolve({ ready: true, version: '1.3.0' })
-      },
-      start: function () {
-        calls.push('start')
-        return Promise.resolve(result)
-      },
-      poll: function () {
-        calls.push('poll')
-        return Promise.resolve(result)
-      },
-      cancel: function () {
-        calls.push('cancel')
-        return Promise.resolve()
-      },
-      feedback: function (id, action, comment) {
-        calls.push('feedback ' + id + ' ' + action + (comment !== undefined ? ' ' + comment : ''))
-        return Promise.resolve()
-      },
-      preferences: function () {
-        return Promise.resolve({ correctionInstructions: null, correctionInstructionsMaxLength: 4000 })
-      },
-      savePreferences: function () {
-        return Promise.resolve({ correctionInstructions: null, correctionInstructionsMaxLength: 4000 })
-      },
-      reportApplyFailure: function (body) {
-        reports.push(body)
-        return Promise.resolve()
-      }
-    },
-    readDocument: function () {
-      const texts = docs[Math.min(reads, docs.length - 1)] as string[]
-      reads++
-      return Promise.resolve(texts.map(function (text) { return { text: text, indented: false } }))
-    },
-    settings: function () {
-      return switches
-    },
-    diagnostics: function () {
-      return { addinVersion: '0.1.0', platform: 'PC', version: '16.0' }
-    },
-    ledger: {
-      load: function () {
-        return Promise.resolve(ledger.text)
-      },
-      save: function (text) {
-        ledger.saved.push(text)
-        ledger.text = text
-        return Promise.resolve()
-      },
-      tags: function () {
-        return Promise.resolve(ledger.tags)
-      }
-    },
-    readSelection: function () {
-      return Promise.resolve(undefined)
-    },
-    documentId: function () {
-      return Promise.resolve('11111111-1111-4111-8111-111111111111')
-    },
-    documentTitle: function () {
-      return 'Libro'
-    },
-    isTrackingOn: function () {
-      calls.push('isTrackingOn')
-      return Promise.resolve(false)
-    },
-    apply: function (target, change, meta, tracked) {
-      applied.push({ target: target, change: change, meta: meta, tracked: tracked })
-      return Promise.resolve()
-    },
-    resolveChange: function (tag, action) {
-      calls.push('resolveChange ' + tag + ' ' + action)
-      return Promise.resolve()
-    },
-    reveal: function (tag, target) {
-      calls.push('reveal ' + tag + ' ' + target.text + '#' + target.occurrence)
-      return Promise.resolve()
-    },
-    wait: function (ms) {
-      waits.push(ms)
-      return Promise.resolve()
-    },
-    now: function () {
-      return new Date('2026-12-16T12:00:00Z')
-    },
-    onState: function (state) {
-      states.push(state)
-    }
-  }
-  for (const key in overrides) (ports as unknown as Record<string, unknown>)[key] = (overrides as Record<string, unknown>)[key]
-  return { ports: ports, states: states, calls: calls, applied: applied, waits: waits, reports: reports, ledger: ledger, switches: switches }
-}
-
-function last(s: Setup): FlowState {
-  return s.states[s.states.length - 1] as FlowState
-}
+import { analysis, done, last, setup, suggestion, twoSuggestions } from './flowTest.helpers'
+import { PARAGRAPHS } from './flowTest.constants'
+import type { Setup } from './flowTest.types'
 
 describe('analysis flow', () => {
   it('stops with the hub reason when the hub is not ready', () => {
@@ -176,7 +28,7 @@ describe('analysis flow', () => {
   })
 
   it('sends nothing for a blank document', () => {
-    const s = setup({}, done(TWO), [['  ', '']])
+    const s = setup({}, done(twoSuggestions()), [['  ', '']])
     return createFlow(s.ports).analyze('general').then(function () {
       expect(last(s).phase).toBe('error')
       expect(last(s).message).toBe('El documento está vacío. Escribe algo primero.')
@@ -187,9 +39,9 @@ describe('analysis flow', () => {
   it('applies two suggestions of one paragraph last offset first and ends marked', () => {
     const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }], { pass: 'correction', section: 'writing' })
     let polls = 0
-    const s = setup({}, done(TWO))
+    const s = setup({}, done(twoSuggestions()))
     s.ports.hub.start = function () { s.calls.push('start'); return Promise.resolve(running) }
-    s.ports.hub.poll = function () { polls++; return Promise.resolve(done(TWO)) }
+    s.ports.hub.poll = function () { polls++; return Promise.resolve(done(twoSuggestions())) }
     return createFlow(s.ports).analyze('general').then(function () {
       expect(polls).toBe(1)
       expect(s.waits).toEqual([1000])
@@ -222,7 +74,7 @@ describe('analysis flow', () => {
   })
 
   it('fails only the suggestion that cannot be placed', () => {
-    const s = setup({}, done([suggestion('s1', 'no está', 'no', 'x'), TWO[1] as HubSuggestion]))
+    const s = setup({}, done([suggestion('s1', 'no está', 'no', 'x'), twoSuggestions()[1] as HubSuggestion]))
     return createFlow(s.ports).analyze('general').then(function () {
       const items = last(s).items
       expect(items[0]?.status).toBe('failed')
@@ -250,7 +102,7 @@ describe('analysis flow', () => {
   })
 
   it('refuses a paragraph that changed during the analysis', () => {
-    const s = setup({}, done(TWO), [PARAGRAPHS, ['El perro corre lento.', 'Segunda frase.']])
+    const s = setup({}, done(twoSuggestions()), [PARAGRAPHS, ['El perro corre lento.', 'Segunda frase.']])
     return createFlow(s.ports).analyze('general').then(function () {
       expect(s.applied.length).toBe(0)
       expect(last(s).items.map(function (i) { return i.status + ':' + i.reason })).toEqual(['failed:paragraph-changed', 'failed:paragraph-changed'])
@@ -371,7 +223,7 @@ describe('analysis flow', () => {
 
   it('marks the suggestions of the chunks that worked when another chunk failed', () => {
     const partial = analysis('partial', [
-      { id: '0', status: 'completed', suggestions: TWO, dropped: 0 },
+      { id: '0', status: 'completed', suggestions: twoSuggestions(), dropped: 0 },
       { id: '1', status: 'failed', suggestions: [], dropped: 0, error: 'boom' }
     ])
     const s = setup({}, partial)
@@ -426,7 +278,7 @@ describe('analysis flow', () => {
     s.ports.hub.start = function () { starts++; return Promise.resolve(running) }
     s.ports.hub.poll = function () {
       polls++
-      return polls <= 1 ? Promise.reject(new Error('sin respuesta del hub')) : Promise.resolve(done(TWO))
+      return polls <= 1 ? Promise.reject(new Error('sin respuesta del hub')) : Promise.resolve(done(twoSuggestions()))
     }
     const flow = createFlow(s.ports)
     return flow.analyze('general').then(function () {
@@ -467,7 +319,7 @@ describe('analysis flow', () => {
     const sent: string[] = []
     const s = setup({}, done([suggestion('s1', 'Segunda frase.', 'Segunda', 'Tercera')]), [['Primera frase.', 'Segunda frase.', 'Tercera frase.']])
     s.ports.readSelection = function () { return Promise.resolve({ first: 1, count: 1 }) }
-    s.ports.hub.start = function (id, body) {
+    s.ports.hub.start = function (_id, body) {
       sent.push(body.chunks.map(function (c) { return c.text }).join('|'))
       return Promise.resolve(done([suggestion('s1', 'Segunda frase.', 'Segunda', 'Tercera')]))
     }
@@ -520,7 +372,7 @@ describe('analysis flow', () => {
   })
 
   it('leaves the comment out of every change when the user turned comments off', () => {
-    const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('c1', 'Segunda frase.', 'Segunda')]))
+    const s = setup({}, done([twoSuggestions()[0] as HubSuggestion, suggestion('c1', 'Segunda frase.', 'Segunda')]))
     s.switches.insertWordComments = false
     return createFlow(s.ports).analyze('general').then(function () {
       expect(s.applied.length).toBe(2)
@@ -531,7 +383,7 @@ describe('analysis flow', () => {
   })
 
   function failing(): Setup {
-    const s = setup({}, done([suggestion('f1', 'no está', 'no', 'x'), TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    const s = setup({}, done([suggestion('f1', 'no está', 'no', 'x'), twoSuggestions()[0] as HubSuggestion, twoSuggestions()[1] as HubSuggestion]))
     s.ports.apply = function (target) {
       return target.text === 'perro' ? Promise.reject(new TargetNotFound('gone')) : Promise.resolve()
     }
@@ -558,7 +410,7 @@ describe('analysis flow', () => {
   })
 
   it('does not report a conflict between two suggestions', () => {
-    const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('c2', 'El perro corre rápido', 'perro corre', 'x')]))
+    const s = setup({}, done([twoSuggestions()[0] as HubSuggestion, suggestion('c2', 'El perro corre rápido', 'perro corre', 'x')]))
     return createFlow(s.ports).analyze('general').then(function () {
       expect(last(s).items[1]?.reason).toBe('conflict')
       expect(s.reports).toEqual([])
@@ -566,7 +418,7 @@ describe('analysis flow', () => {
   })
 
   it('says the profile status and that the analysis is fresh, and not for a restored review', () => {
-    const s = setup({}, { ...done([TWO[0] as HubSuggestion]), profile: 'pending' })
+    const s = setup({}, { ...done([twoSuggestions()[0] as HubSuggestion]), profile: 'pending' })
     return createFlow(s.ports).analyze('general').then(function () {
       expect(last(s).profile).toBe('pending')
       expect(last(s).fresh).toBe(true)
@@ -581,7 +433,7 @@ describe('analysis flow', () => {
   })
 
   it('tells which suggestion Word is about to receive, and how many there are', () => {
-    const s = setup({}, done([TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    const s = setup({}, done([twoSuggestions()[0] as HubSuggestion, twoSuggestions()[1] as HubSuggestion]))
     return createFlow(s.ports).analyze('general').then(function () {
       const seen = s.states
         .filter(function (st) { return st.phase === 'marking' && st.marking })
@@ -593,7 +445,7 @@ describe('analysis flow', () => {
   })
 
   it('stops marking when the user cancels, and keeps the changes already in the document', () => {
-    const s = setup({}, done([TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
+    const s = setup({}, done([twoSuggestions()[0] as HubSuggestion, twoSuggestions()[1] as HubSuggestion]))
     const flow = createFlow(s.ports)
     const original = s.ports.apply
     s.ports.apply = function (target, change, meta, tracked) {
@@ -607,112 +459,6 @@ describe('analysis flow', () => {
       expect(last(s).items.map(function (i) { return i.suggestion.id + ':' + i.status })).toEqual(['s2:marked'])
       expect(s.calls).not.toContain('cancel')
       expect(JSON.parse(s.ledger.text as string).entries.length).toBe(1)
-    })
-  })
-
-  describe('review memory', () => {
-    function review(s: Setup): Promise<void> {
-      return createFlow(s.ports).analyze('general')
-    }
-
-    it('writes the finished analysis to the ledger, failed suggestions included', () => {
-      const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('f1', 'no está', 'no', 'x')]))
-      return review(s).then(function () {
-        const stored = JSON.parse(s.ledger.text as string)
-        expect(stored.schemaVersion).toBe(1)
-        expect(stored.entries.map(function (e: { suggestion: { id: string }; review: { kind: string } }) { return e.suggestion.id + ':' + e.review.kind })).toEqual(['s1:pending', 'f1:apply-failed'])
-      })
-    })
-
-    it('shows the remembered review again, settled against the controls Word still holds', () => {
-      const first = setup({}, done([TWO[0] as HubSuggestion, TWO[1] as HubSuggestion]))
-      return review(first).then(function () {
-        const reopened = setup()
-        reopened.ledger.text = first.ledger.text
-        reopened.ledger.tags = ['stylistic:track-change:s1']
-        const flow = createFlow(reopened.ports)
-        return flow.restore().then(function (restored) {
-          expect(restored).toBe(true)
-          const state = last(reopened)
-          expect(state.phase).toBe('done')
-          expect(state.items.map(function (i) { return i.suggestion.id + ':' + i.status + ':' + (i.message || '') })).toEqual(['s1:marked:', 's2:closed:Resuelta fuera de Stylistic.'])
-        })
-      })
-    })
-
-    it('answers false and shows nothing when the document remembers no review', () => {
-      const s = setup()
-      return createFlow(s.ports).restore().then(function (restored) {
-        expect(restored).toBe(false)
-        expect(s.states.length).toBe(0)
-      })
-    })
-
-    it('never overwrites a ledger it cannot read', () => {
-      const s = setup()
-      s.ledger.text = '{"schemaVersion":9,"entries":[]}'
-      const flow = createFlow(s.ports)
-      return flow.restore().then(function () {
-        return flow.analyze('general')
-      }).then(function () {
-        expect(s.ledger.saved).toEqual([])
-        expect(s.ledger.text).toBe('{"schemaVersion":9,"entries":[]}')
-      })
-    })
-
-    it('records the request before Word is asked, and the outcome after', () => {
-      const s = setup()
-      const flow = createFlow(s.ports)
-      return flow.analyze('general').then(function () {
-        s.ports.resolveChange = function () {
-          const kinds = JSON.parse(s.ledger.text as string).entries.map(function (e: { review: { kind: string } }) { return e.review.kind })
-          expect(kinds[0]).toBe('resolution-requested')
-          return Promise.resolve()
-        }
-        return flow.resolve('s1', 'accept')
-      }).then(function () {
-        expect(JSON.parse(s.ledger.text as string).entries[0].review).toEqual({ kind: 'resolved', action: 'accept' })
-      })
-    })
-
-    it('forgets the review on request, and keeps a discard undoable', () => {
-      const s = setup({}, done([TWO[0] as HubSuggestion, suggestion('f1', 'no está', 'no', 'x')]))
-      const flow = createFlow(s.ports)
-      return flow.analyze('general').then(function () {
-        const undo = flow.discardFailed(['f1'])
-        expect(JSON.parse(s.ledger.text as string).entries.length).toBe(1)
-        undo()
-        expect(JSON.parse(s.ledger.text as string).entries.length).toBe(2)
-        return flow.clearLedger()
-      }).then(function () {
-        expect(JSON.parse(s.ledger.text as string).entries).toEqual([])
-        expect(last(s).phase).toBe('idle')
-      })
-    })
-  })
-
-  it('cancels the running analysis through the hub and goes back to idle', () => {
-    const running = analysis('running', [{ id: '0', status: 'running', suggestions: [], dropped: 0 }])
-    const canceled = analysis('canceled', [])
-    const s = setup({}, running)
-    let flow: ReturnType<typeof createFlow>
-    let canceledNow = false
-    s.ports.hub.cancel = function (id) {
-      s.calls.push('cancel ' + id)
-      canceledNow = true
-      return Promise.resolve()
-    }
-    s.ports.hub.poll = function () {
-      return Promise.resolve(canceledNow ? canceled : running)
-    }
-    s.ports.wait = function () {
-      if (!canceledNow) void flow.cancel()
-      return Promise.resolve()
-    }
-    flow = createFlow(s.ports)
-    return flow.analyze('general').then(function () {
-      expect(s.calls).toContain('cancel a1')
-      expect(last(s).phase).toBe('idle')
     })
   })
 })

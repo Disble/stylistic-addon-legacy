@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import {
-  discard,
-  hasPendingSuggestions,
-  parseLedger,
-  reconcile,
-  recordAnalysis,
-  recordResolution,
-  recordResolutionRequest,
-  reinstate,
-  serializeLedger
-} from './ledger'
-import type { LedgerEntry, RecordedAnalysis } from './ledger'
-import type { Suggestion } from './suggestion'
+import { discard, hasPendingSuggestions, parseLedger, reconcile, recordAnalysis, recordResolution, recordResolutionRequest, reinstate, serializeLedger } from './ledger'
+import type { LedgerEntry, RecordedAnalysis } from './ledger.types'
+import type { Suggestion } from './suggestion.types'
 
+/** Builds a suggestion for the tests. */
 function suggestion(id: string): Suggestion {
   return { id: id, context: 'ctx ' + id, anchor: id, justification: 'j', category: 'estilo', severity: 'low', type: 'track-change', suggestedText: 'x' }
 }
 
+/** Builds a recorded analysis. */
 function analysis(id: string, ids: string[], failed: string[] = [], tracked = false): RecordedAnalysis {
   return {
     analysisId: id,
@@ -31,6 +23,7 @@ function analysis(id: string, ids: string[], failed: string[] = [], tracked = fa
   }
 }
 
+/** The kinds of review the entries hold. */
 function kinds(entries: LedgerEntry[]): string[] {
   return entries.map(function (e) {
     return e.suggestion.id + ':' + e.review.kind

@@ -1,21 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Item } from '../flow'
-import {
-  applyStatusMessage,
-  bucketOf,
-  buildChips,
-  countBuckets,
-  discardToastMessage,
-  effectiveFilter,
-  filterItems,
-  groupOf,
-  isReviewFinished,
-  progressOf,
-  sortByGroup,
-  stripCopy,
-  summaryText
-} from './results'
+import type { Item } from './item.types'
+import { applyStatusMessage, bucketOf, buildChips, countBuckets, discardToastMessage, effectiveFilter, filterItems, groupOf, isReviewFinished, progressOf, sortByGroup, stripCopy, summaryText } from './results'
 
+/** Builds a card item for the tests. */
 function item(id: string, status: Item['status'], severity: string = 'low', reason?: string): Item {
   const out: Item = {
     suggestion: { id: id, context: 'c', anchor: id, justification: 'j', category: 'estilo', severity: severity as Item['suggestion']['severity'], type: 'track-change', suggestedText: 'x' },
@@ -26,6 +13,7 @@ function item(id: string, status: Item['status'], severity: string = 'low', reas
   return out
 }
 
+/** No card is being resolved. */
 const NONE = {}
 
 describe('groups and buckets', () => {

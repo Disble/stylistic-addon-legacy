@@ -2,110 +2,15 @@
 // what the document remembers of the author's review, so the pane can show it again when it is reopened. Word
 // stays the source of truth for what is pending; the ledger remembers what Word cannot (each suggestion's content
 // and the outcome of each review) and `reconcile` settles it against the controls still in the document.
-import type { Suggestion } from './suggestion'
+import type { Suggestion } from './suggestion.types'
+import type { LedgerEntry, RecordedAnalysis, LedgerAction, ResolutionOutcome, DiscardedEntry, LedgerLoad } from './ledger.types'
+import { LEDGER_SCHEMA_VERSION } from './ledger.constants'
+import { entryOf, withReview, reconcileReview, isEntry, isOpenReview } from './ledger.helpers'
 
-/** Version of the stored format. A ledger with another version is never read nor overwritten. */
-export const LEDGER_SCHEMA_VERSION = 1
-
-export type LedgerAction = 'accept' | 'reject'
-
-/**
- * Why a suggestion left the review without this pane changing Word for it. The main add-in has three more
- * (identity-lost, ambiguous-location, mixed-group) that come from its wrapper metadata, which has no equivalent here.
- */
-export type LedgerClosedStatus = 'cc-not-found' | 'resolved-outside-stylistic'
-
-/**
- * Where one suggestion stands in the author's review.
- * pending: marked in Word, waiting for the author. apply-failed: it never reached Word. resolution-requested: the
- * author decided but Word has not confirmed it. resolved: Word confirmed. closed: processed without a Word change.
- */
-export type LedgerReview =
-  | { kind: 'pending' }
-  | { kind: 'apply-failed'; reason: string; message: string; stage?: 'context' | 'anchor' }
-  | { kind: 'resolution-requested'; action: LedgerAction }
-  | { kind: 'resolved'; action: LedgerAction }
-  | { kind: 'closed'; status: LedgerClosedStatus }
-
-/** Where a marked change sits, kept so a restored card can still be found in Word. */
-export interface LedgerTarget {
-  paragraph: number
-  text: string
-  occurrence: number
-  occurrences?: number
-}
-
-export interface LedgerEntry {
-  analysisId: string
-  recordedAt: string
-  isSelection: boolean
-  suggestion: Suggestion
-  review: LedgerReview
-  /** Whether Word tracked this change itself (Track Changes was on): there is no control to find it by. */
-  tracked?: boolean
-  target?: LedgerTarget
-}
-
-export interface LedgerSnapshot {
-  schemaVersion: number
-  /** Oldest first. */
-  entries: LedgerEntry[]
-}
-
-export interface RecordedFailure {
-  reason: string
-  message: string
-  stage?: 'context' | 'anchor'
-}
-
-export interface RecordedAnalysis {
-  analysisId: string
-  isSelection: boolean
-  recordedAt: string
-  tracked: boolean
-  /** Every suggestion shown to the author, marked or not, in display order. */
-  suggestions: { suggestion: Suggestion; target?: LedgerTarget; failure?: RecordedFailure }[]
-}
-
-export interface DiscardedEntry {
-  index: number
-  entry: LedgerEntry
-}
-
-export type LedgerLoad =
-  | { status: 'absent' }
-  | { status: 'loaded'; snapshot: LedgerSnapshot }
-  | { status: 'unsupported'; schemaVersion: number }
-  | { status: 'unreadable'; reason: string }
-
-export function emptySnapshot(): LedgerSnapshot {
-  return { schemaVersion: LEDGER_SCHEMA_VERSION, entries: [] }
-}
-
-/** Whether the entry still needs the author or Word to settle it. */
-export function isOpenReview(entry: LedgerEntry): boolean {
-  return entry.review.kind === 'pending' || entry.review.kind === 'resolution-requested'
-}
-
+/** Whether any entry still waits for the author. */
 export function hasPendingSuggestions(entries: LedgerEntry[]): boolean {
   for (let i = 0; i < entries.length; i++) if (isOpenReview(entries[i] as LedgerEntry)) return true
   return false
-}
-
-function withReview(entries: LedgerEntry[], suggestionId: string, review: LedgerReview): LedgerEntry[] {
-  const out: LedgerEntry[] = []
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i] as LedgerEntry
-    if (entry.suggestion.id !== suggestionId) {
-      out.push(entry)
-      continue
-    }
-    const copy: LedgerEntry = { analysisId: entry.analysisId, recordedAt: entry.recordedAt, isSelection: entry.isSelection, suggestion: entry.suggestion, review: review }
-    if (entry.tracked !== undefined) copy.tracked = entry.tracked
-    if (entry.target) copy.target = entry.target
-    out.push(copy)
-  }
-  return out
 }
 
 /**
@@ -120,25 +25,7 @@ export function recordAnalysis(entries: LedgerEntry[], analysis: RecordedAnalysi
     const entry = entries[i] as LedgerEntry
     if (isOpenReview(entry) && !recorded[entry.suggestion.id]) out.push(entry)
   }
-  for (let i = 0; i < analysis.suggestions.length; i++) {
-    const item = analysis.suggestions[i] as RecordedAnalysis['suggestions'][number]
-    const entry: LedgerEntry = {
-      analysisId: analysis.analysisId,
-      recordedAt: analysis.recordedAt,
-      isSelection: analysis.isSelection,
-      suggestion: item.suggestion,
-      review: item.failure
-        ? item.failure.stage
-          ? { kind: 'apply-failed', reason: item.failure.reason, message: item.failure.message, stage: item.failure.stage }
-          : { kind: 'apply-failed', reason: item.failure.reason, message: item.failure.message }
-        : { kind: 'pending' }
-    }
-    if (!item.failure) {
-      entry.tracked = analysis.tracked
-      if (item.target) entry.target = item.target
-    }
-    out.push(entry)
-  }
+  for (let i = 0; i < analysis.suggestions.length; i++) out.push(entryOf(analysis, analysis.suggestions[i] as RecordedAnalysis['suggestions'][number]))
   return out
 }
 
@@ -146,8 +33,6 @@ export function recordAnalysis(entries: LedgerEntry[], analysis: RecordedAnalysi
 export function recordResolutionRequest(entries: LedgerEntry[], suggestionId: string, action: LedgerAction): LedgerEntry[] {
   return withReview(entries, suggestionId, { kind: 'resolution-requested', action: action })
 }
-
-export type ResolutionOutcome = 'accepted' | 'rejected' | 'cc-not-found' | 'error'
 
 /**
  * The review record after an accept or reject attempt: a confirmed one is resolved; a missing control closes the
@@ -202,21 +87,6 @@ export function reinstate(entries: LedgerEntry[], discarded: DiscardedEntry[]): 
   return out
 }
 
-/**
- * Settles one entry against Word: a suggestion whose control is gone was resolved, either by the interrupted request
- * or outside this pane. A change Word tracked itself has no control, so it is left as it is.
- */
-function reconcileReview(entry: LedgerEntry, presentInWord: boolean): LedgerReview {
-  const review = entry.review
-  if (review.kind === 'pending') {
-    return presentInWord || entry.tracked ? review : { kind: 'closed', status: 'resolved-outside-stylistic' }
-  }
-  if (review.kind === 'resolution-requested') {
-    return presentInWord || entry.tracked ? { kind: 'pending' } : { kind: 'resolved', action: review.action }
-  }
-  return review
-}
-
 /** Settles the open entries against the suggestion ids whose control is still in Word. Word wins every disagreement. */
 export function reconcile(entries: LedgerEntry[], idsPresentInWord: { [id: string]: boolean }): { entries: LedgerEntry[]; changed: boolean } {
   let changed = false
@@ -232,20 +102,6 @@ export function reconcile(entries: LedgerEntry[], idsPresentInWord: { [id: strin
     }
   }
   return { entries: changed ? out : entries, changed: changed }
-}
-
-function isEntry(value: unknown): value is LedgerEntry {
-  const entry = value as LedgerEntry | null
-  return (
-    !!entry &&
-    typeof entry.analysisId === 'string' &&
-    !!entry.suggestion &&
-    typeof entry.suggestion.id === 'string' &&
-    typeof entry.suggestion.context === 'string' &&
-    typeof entry.suggestion.anchor === 'string' &&
-    !!entry.review &&
-    typeof entry.review.kind === 'string'
-  )
 }
 
 /** Reads the stored text. Another schema version and unreadable text are reported, never repaired. */
@@ -267,6 +123,7 @@ export function parseLedger(text: string | undefined): LedgerLoad {
   return { status: 'loaded', snapshot: { schemaVersion: LEDGER_SCHEMA_VERSION, entries: entries as LedgerEntry[] } }
 }
 
+/** The ledger as the text stored in the document. */
 export function serializeLedger(entries: LedgerEntry[]): string {
   return JSON.stringify({ schemaVersion: LEDGER_SCHEMA_VERSION, entries: entries })
 }

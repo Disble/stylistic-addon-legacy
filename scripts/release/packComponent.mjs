@@ -28,8 +28,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import yazl from "yazl";
 
+/** A component name: lowercase, starts with a letter, up to 41 characters. */
 const NAME = /^[a-z][a-z0-9-]{1,40}$/;
+/** A release version: x.y.z or x.y.z-beta.N. */
 const VERSION = /^\d+\.\d+\.\d+(-beta\.\d+)?$/;
+/** The channels a component can be published to. */
 const CHANNELS = new Set(["stable", "beta"]);
 
 /** The raw 32 bytes of an ed25519 public key. */

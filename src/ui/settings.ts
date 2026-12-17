@@ -1,64 +1,14 @@
 // The settings view: profile, correction instructions, the two switches, review memory and the save bar.
-import { PROFILES, isSettingsDirty } from '../domain/preferences'
-import type { SettingsValues } from '../domain/preferences'
-import type { AnalysisProfileId } from '../hub'
-import { button, el, spinner } from './dom'
+import { el, button, spinner } from './dom'
 import { icon } from './icons'
+import { PROFILES } from '../domain/preferences.constants'
+import { isSettingsDirty } from '../domain/preferences'
+import type { AnalysisProfileId } from '../domain/hubWire.types'
+import type { SettingsProps } from './settings.types'
+import { switchRow } from './settings.helpers'
+import { MEMORY_COPY } from './settings.constants'
 
-export type MemoryStep = 'idle' | 'confirming' | 'clearing' | 'cleared' | 'failed'
-
-export interface SettingsProps {
-  /** Mutated as the user types. */
-  draft: SettingsValues
-  saved: SettingsValues
-  maxLength: number
-  saving: boolean
-  error: string
-  memory: { step: MemoryStep; hasPending: boolean; hasReview: boolean }
-  onBack(): void
-  onSave(): void
-  onClearAsk(): void
-  onClearCancel(): void
-  onClearConfirm(): void
-}
-
-export const MEMORY_COPY = {
-  title: 'Memoria de revisión',
-  description: 'Este documento guarda las sugerencias de tus análisis para que puedas retomar la revisión donde la dejaste.',
-  clear: 'Borrar la memoria de revisión',
-  question: '¿Borrar la memoria de revisión de este documento?',
-  pending: 'Quedan sugerencias pendientes: sus tarjetas no volverán al abrir el panel. Sus cambios seguirán en Word y podrás resolverlos desde Revisar.',
-  confirm: 'Borrar',
-  clearing: 'Borrando...',
-  cancel: 'Cancelar',
-  success: 'Memoria borrada.',
-  failure: 'No se pudo borrar la memoria. Inténtalo de nuevo.'
-}
-
-let switchCounter = 0
-
-function switchRow(label: string, hint: string, checked: boolean, onChange: (on: boolean) => void): HTMLElement {
-  const id = 'switch-' + ++switchCounter
-  const field = el('div', 'field')
-  const row = el('div', 'switch-row')
-  const input = el('input', 'switch-input') as HTMLInputElement
-  input.type = 'checkbox'
-  input.id = id
-  input.checked = checked
-  input.addEventListener('change', function () { onChange(input.checked) })
-  row.appendChild(input)
-  const track = el('label', 'switch-track') as HTMLLabelElement
-  track.setAttribute('for', id)
-  track.setAttribute('aria-hidden', 'true')
-  row.appendChild(track)
-  const text = el('label', 'switch-label', label) as HTMLLabelElement
-  text.setAttribute('for', id)
-  row.appendChild(text)
-  field.appendChild(row)
-  field.appendChild(el('p', 'field-hint', hint))
-  return field
-}
-
+/** The settings screen. */
 export function renderSettings(props: SettingsProps): HTMLElement {
   const root = el('section', 'settings')
   const head = el('div', 'settings-head')
@@ -169,4 +119,3 @@ export function renderSettings(props: SettingsProps): HTMLElement {
   refresh()
   return root
 }
-

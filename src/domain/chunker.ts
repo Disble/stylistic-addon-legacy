@@ -1,14 +1,5 @@
-/** Largest chunk the splitter builds (characters); a single longer paragraph is sent as it is. */
-export const MAX_CHUNK_SIZE = 100000
-
-export interface Chunk {
-  /** The chunk's index as a string. */
-  id: string
-  text: string
-}
-
-/** One or more blank lines. */
-const PARAGRAPH_BREAK = /\r?\n\s*\r?\n/
+import { MAX_CHUNK_SIZE, PARAGRAPH_BREAK } from './chunker.constants'
+import type { Chunk } from './chunker.types'
 
 /**
  * Splits the analysis text at paragraph boundaries and rejoins paragraphs with a blank line while

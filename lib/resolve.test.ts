@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { fixture, wrapBody } from './fixtures/wrap'
 import { buildPackage } from './package'
 import { changesIn, resolve } from './resolve'
-import { commentOn, formatTracked, replaceTracked, UnsupportedContent } from './revise'
+import { commentOn, formatTracked, replaceTracked } from './revise'
+import { UnsupportedContent } from './unsupportedContent'
 
+/** The author and date every change is made with. */
 const meta = { author: 'Stylistic', date: '2026-12-16T12:00:00Z' }
+/** A content control package as Word returns it. */
 const ORIGINAL =
   '<w:r><w:t xml:space="preserve">quick </w:t></w:r>' +
   '<w:r w:rsidRPr="00F0582A"><w:rPr><w:b/></w:rPr><w:t>brown</w:t></w:r>' +

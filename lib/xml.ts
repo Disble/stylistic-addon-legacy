@@ -1,11 +1,11 @@
+import { escapeAttribute } from './xml.helpers'
+
+/** Escapes text for XML content. */
 export function escapeText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function escapeAttribute(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
-}
-
+/** Parses XML text, refusing a malformed one. */
 export function parseXml(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   if (doc.getElementsByTagName('parsererror').length > 0) {
@@ -15,6 +15,7 @@ export function parseXml(text: string): Document {
 }
 
 // Own serializer: IE11's XMLSerializer rewrites namespace prefixes.
+/** Writes a node as XML with the prefixes it already has. */
 export function serialize(node: Node): string {
   if (node.nodeType === 3) {
     return escapeText(node.nodeValue || '')

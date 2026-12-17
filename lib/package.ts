@@ -1,9 +1,8 @@
 import { parseXml } from './xml'
+import { PKG, W, RELS_TYPE } from './package.constants'
+import { part } from './package.helpers'
 
-export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
-const PKG = 'http://schemas.microsoft.com/office/2006/xmlPackage'
-const RELS_TYPE = 'application/vnd.openxmlformats-package.relationships+xml'
-
+/** The `w:body` of the main document part of a flat OPC package. */
 export function bodyOf(ooxml: string): Element {
   const parts = parseXml(ooxml).getElementsByTagNameNS(PKG, 'part')
   for (let i = 0; i < parts.length; i++) {
@@ -18,10 +17,7 @@ export function bodyOf(ooxml: string): Element {
   throw new Error('No w:body in /word/document.xml')
 }
 
-function part(name: string, contentType: string, xml: string): string {
-  return '<pkg:part pkg:name="' + name + '" pkg:contentType="' + contentType + '"><pkg:xmlData>' + xml + '</pkg:xmlData></pkg:part>'
-}
-
+/** A flat OPC package holding one paragraph, with the comments part when comments are given. */
 export function buildPackage(paragraphInner: string, comments?: string[]): string {
   const hasComments = !!comments && comments.length > 0
   let out = '<pkg:package xmlns:pkg="' + PKG + '">'

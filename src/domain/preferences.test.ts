@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createLocalPreferences, isSettingsDirty, normalizeInstructions, saveFailureMessage } from './preferences'
-import type { KeyValue, SettingsValues } from './preferences'
+import type { KeyValue, SettingsValues } from './preferences.types'
 
+/** An in-memory key-value store. */
 function memory(initial: { [key: string]: string } = {}): KeyValue & { data: { [key: string]: string } } {
   const data = initial
   return {
@@ -15,6 +16,7 @@ function memory(initial: { [key: string]: string } = {}): KeyValue & { data: { [
   }
 }
 
+/** The settings as saved. */
 const SAVED: SettingsValues = {
   correctionInstructions: 'vigila -mente',
   profile: 'general',

@@ -7,7 +7,8 @@
     "build": "bun scripts/build.ts",
     "build:module": "bun scripts/build.ts --module",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@types/office-js": "^1.0.618",
@@ -16,6 +17,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "jsdom": "^31.3.0",
+    "lefthook": "^2.3.3",
     "typescript": "~5.9",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2",

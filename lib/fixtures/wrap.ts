@@ -2,8 +2,7 @@ import rangeBold from './range-bold.body.xml?raw'
 import controlTracked from './control-tracked.body.xml?raw'
 import body from './body.body.xml?raw'
 
-const bodies = { 'range-bold': rangeBold, 'control-tracked': controlTracked, body: body }
-
+/** Wraps a recorded body in the package parts Word returns around it. */
 export function wrapBody(bodyXml: string): string {
   return (
     '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">' +
@@ -18,6 +17,8 @@ export function wrapBody(bodyXml: string): string {
   )
 }
 
-export function fixture(name: keyof typeof bodies): string {
+/** One of the recorded body packages, wrapped as Word returns it. */
+export function fixture(name: 'range-bold' | 'control-tracked' | 'body'): string {
+  const bodies = { 'range-bold': rangeBold, 'control-tracked': controlTracked, body: body }
   return wrapBody(bodies[name])
 }

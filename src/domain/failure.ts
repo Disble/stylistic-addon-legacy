@@ -1,19 +1,7 @@
-import type { Suggestion } from './suggestion'
-import { AMBIGUOUS_MESSAGE, CONFLICT_MESSAGE, UNSUPPORTED_PARAGRAPH_EDIT_MESSAGE } from './address'
-
-export const PARAGRAPH_CHANGED_MESSAGE = 'El párrafo cambió. Vuelve a analizarlo.'
-export const UNKNOWN_APPLY_MESSAGE = 'Error desconocido al aplicar sugerencia'
-
-/** Why a suggestion did not reach the document: the addressing reasons, plus the ones found while applying. */
-export type FailureCause = 'not-found' | 'ambiguous' | 'conflict' | 'unsupported-paragraph-edit' | 'paragraph-changed' | 'command-error'
-
-/** The fixed detail line of the main add-in's failed card, per reason (ResultSuggestionCard.constants). */
-const REASON_TEXT: { [reason: string]: string } = {
-  'paragraph-changed': PARAGRAPH_CHANGED_MESSAGE,
-  conflict: CONFLICT_MESSAGE,
-  ambiguous: AMBIGUOUS_MESSAGE,
-  'unsupported-paragraph-edit': UNSUPPORTED_PARAGRAPH_EDIT_MESSAGE
-}
+import type { Suggestion } from './suggestion.types'
+import { AMBIGUOUS_MESSAGE } from './address.constants'
+import { REASON_TEXT, UNKNOWN_APPLY_MESSAGE } from './failure.constants'
+import type { FailureCause } from './failure.types'
 
 /** The bold line of a failed card: not found, or could not be applied. */
 export function failureHeadline(suggestion: Pick<Suggestion, 'anchor'>, reason: string | undefined): string {

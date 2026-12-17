@@ -1,144 +1,33 @@
 // The analysis flow of the pane. Every dependency comes in through `Ports`, so it runs under test with fakes;
 // there is no DOM here. Stages: check the hub, read the document, send it, poll, place the suggestions, mark them.
-import { addressSuggestions } from './domain/address'
+import type { Item } from './domain/item.types'
+import type { Suggestion } from './domain/suggestion.types'
+import { serializeLedger, recordAnalysis, parseLedger, reconcile, discard, reinstate, recordResolutionRequest, recordResolution } from './domain/ledger'
+import type { LedgerEntry, DiscardedEntry } from './domain/ledger.types'
 import { buildAnalysisText } from './domain/analysisText'
-import { splitText } from './domain/chunker'
-import { collectSuggestions, describeFailures, describeNoSuggestionsReason, HUB_NOT_READY_MESSAGE, userMessage } from './domain/analysis'
-import { buildStylisticCommentContent } from './domain/comment'
+import type { HubAnalysis } from './hub.types'
 import { buildApplyFailureBody } from './domain/diagnostics'
-import type { DiagnosticsContext } from './domain/diagnostics'
-import { discard, parseLedger, reconcile, recordAnalysis, recordResolution, recordResolutionRequest, reinstate, serializeLedger } from './domain/ledger'
-import type { DiscardedEntry, LedgerEntry } from './domain/ledger'
-import { describeApplyError, PARAGRAPH_CHANGED_MESSAGE } from './domain/failure'
+import { collectSuggestions, describeFailures, describeNoSuggestionsReason, userMessage } from './domain/analysis'
+import { HUB_NOT_READY_MESSAGE } from './domain/analysis.constants'
+import { addressSuggestions } from './domain/address'
+import { PARAGRAPH_CHANGED_MESSAGE } from './domain/failure.constants'
+import { describeApplyError } from './domain/failure'
 import { resolveSubtype } from './domain/subtype'
-import type { Suggestion } from './domain/suggestion'
-import type { AnalysisProfileId, Hub, HubAnalysis } from './hub'
-import type { Change, Target } from './word'
-import type { Meta } from '../lib/revise'
-
-export const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío. Escribe algo primero.'
-export const POLL_FAILED_MESSAGE = 'La consulta del análisis falló localmente: {message}. Reintentá la consulta.'
-export const RETRY_FAILED_MESSAGE = 'La consulta volvió a fallar localmente: {message}. Puedes reintentar otra vez.'
-export const TRACKED_MESSAGE =
-  'El documento tiene activado el control de cambios: acepta o rechaza este cambio desde la pestaña Revisar de Word.'
-const POLL_INTERVAL_MS = 1000
-const AUTHOR = 'Stylistic'
-
-export type Phase = 'idle' | 'checking' | 'not-ready' | 'analyzing' | 'marking' | 'done' | 'error'
-export const RESOLVED_OUTSIDE_NOTE = 'Resuelta fuera de Stylistic.'
-
-export type ItemStatus = 'pending' | 'marked' | 'failed' | 'accepted' | 'rejected' | 'closed'
-
-export interface Item {
-  suggestion: Suggestion
-  status: ItemStatus
-  /** Why it failed: an addressing reason, `paragraph-changed`, or what `apply` rejected with (see domain/failure). */
-  reason?: string
-  /** The failure's own message, shown when the reason has no fixed text. */
-  message?: string
-  /** Whether a not-found was a missing context or a missing anchor. */
-  stage?: 'context' | 'anchor'
-  target?: Target
-  tag: string
-}
-
-export interface FlowState {
-  phase: Phase
-  message?: string
-  progress?: { pass: string; section: string }
-  /** For an error: `query` when the same run can be asked for again without resending the text. */
-  retry?: 'query'
-  /** Whether Track Changes was on when the changes were marked. */
-  tracked?: boolean
-  /** Whether the analysis covers the selection and not the whole document. */
-  selection?: boolean
-  /** How the hub's style profile stands after this analysis, when it said. */
-  profile?: string
-  /** How many chunks of this analysis came back with an error. */
-  chunkErrors?: number
-  /** Set when this analysis has just been marked (not when a review is shown again): the screen announces it once. */
-  fresh?: boolean
-  /** While marking: the suggestion Word is about to receive and how many there are to mark. */
-  marking?: { current: Suggestion; total: number }
-  items: Item[]
-}
-
-export interface Ports {
-  hub: Hub
-  readDocument(): Promise<{ text: string; indented: boolean }[]>
-  /** The user's two switches, read when they are needed so a change in the settings applies at once. */
-  settings(): { insertWordComments: boolean; reportApplyFailures: boolean }
-  /** The add-in and Word versions an apply-failure report carries. */
-  diagnostics(): DiagnosticsContext
-  /** The body paragraphs a non-blank selection touches, or undefined when nothing is selected. */
-  readSelection(): Promise<{ first: number; count: number } | undefined>
-  /** What the document remembers of the review: the stored text, and the ids of the controls still in it. */
-  ledger: { load(): Promise<string | undefined>; save(text: string): Promise<void>; tags(): Promise<string[]> }
-  documentId(): Promise<string>
-  documentTitle(): string | undefined
-  isTrackingOn(): Promise<boolean>
-  apply(target: Target, change: Change, meta: Meta, tracked: boolean): Promise<void>
-  resolveChange(tag: string, action: 'accept' | 'reject'): Promise<void>
-  reveal(tag: string, target: Target): Promise<void>
-  wait(ms: number): Promise<void>
-  now(): Date
-  onState(state: FlowState): void
-}
-
-export interface Flow {
-  analyze(genre: AnalysisProfileId): Promise<void>
-  /** Shows again the review the document remembers, settled against what Word still holds. Resolves true when there was one. */
-  restore(): Promise<boolean>
-  /** Forgets the review the document remembers. */
-  clearLedger(): Promise<void>
-  /** Takes not-applied suggestions out of the review; the result puts them back. */
-  discardFailed(suggestionIds: string[]): () => void
-  /** Asks the hub again for the run whose poll failed, and marks its suggestions against the text sent. */
-  retryQuery(): Promise<void>
-  cancel(): Promise<void>
-  /** Accepts or rejects a marked change; `comment` is the author's feedback, sent to the hub and kept nowhere else. */
-  resolve(suggestionId: string, action: 'accept' | 'reject', comment?: string): Promise<void>
-  reveal(suggestionId: string): Promise<void>
-}
+import type { Change, Target } from './domain/target.types'
+import { buildStylisticCommentContent } from './domain/comment'
+import type { Meta } from '../lib/revise.types'
+import type { AnalysisProfileId } from './domain/hubWire.types'
+import { splitText } from './domain/chunker'
+import type { FlowState, Ports, Flow } from './flow.types'
+import { snapshotOf, tagOf, itemOf, isOpen } from './flow.helpers'
+import { POLL_INTERVAL_MS, AUTHOR, EMPTY_DOCUMENT_MESSAGE, POLL_FAILED_MESSAGE, RETRY_FAILED_MESSAGE, TRACKED_MESSAGE } from './flow.constants'
 
 /** Whether the pane may accept or reject this item itself. */
 export function canResolve(state: FlowState, item: Item): boolean {
   return !state.tracked && item.status === 'marked'
 }
 
-function isOpen(entry: LedgerEntry): boolean {
-  return entry.review.kind === 'pending' || entry.review.kind === 'resolution-requested'
-}
-
-/** The card a ledger entry stands for: the one the review had when it was last seen. */
-function itemOf(entry: LedgerEntry): Item {
-  const item: Item = { suggestion: entry.suggestion, status: 'marked', tag: tagOf(entry.suggestion) }
-  if (entry.target) item.target = entry.target
-  const review = entry.review
-  switch (review.kind) {
-    case 'apply-failed':
-      item.status = 'failed'
-      item.reason = review.reason
-      item.message = review.message
-      if (review.stage) item.stage = review.stage
-      break
-    case 'resolved':
-      item.status = review.action === 'accept' ? 'accepted' : 'rejected'
-      break
-    case 'closed':
-      item.status = 'closed'
-      if (review.status === 'resolved-outside-stylistic') item.message = RESOLVED_OUTSIDE_NOTE
-      break
-    default:
-      break
-  }
-  return item
-}
-
-function tagOf(suggestion: Suggestion): string {
-  return 'stylistic:' + (suggestion.type === 'comment-only' ? 'comment-only' : 'track-change') + ':' + suggestion.id
-}
-
+/** The analysis flow: it checks the hub, reads the document, sends it, polls, places the suggestions and marks them. */
 export function createFlow(ports: Ports): Flow {
   let state: FlowState = { phase: 'idle', items: [] }
   let analysisId: string | undefined
@@ -156,29 +45,7 @@ export function createFlow(ports: Ports): Flow {
 
   function publish(next: FlowState): void {
     state = next
-    const items: Item[] = []
-    for (let i = 0; i < state.items.length; i++) {
-      const item = state.items[i] as Item
-      const copy: Item = { suggestion: item.suggestion, status: item.status, tag: item.tag }
-      if (item.reason !== undefined) copy.reason = item.reason
-      if (item.message !== undefined) copy.message = item.message
-      if (item.stage !== undefined) copy.stage = item.stage
-      if (item.target) copy.target = item.target
-      items.push(copy)
-    }
-    const copy: FlowState = { phase: state.phase, items: items }
-    if (state.message !== undefined) copy.message = state.message
-    if (state.progress) copy.progress = state.progress
-    if (state.retry) copy.retry = state.retry
-    if (state.phase === 'marking' && marking) copy.marking = marking
-    if (selection) copy.selection = true
-    if (state.phase === 'done' || state.phase === 'marking') {
-      if (profile) copy.profile = profile
-      if (chunkErrors > 0) copy.chunkErrors = chunkErrors
-      if (fresh && state.phase === 'done') copy.fresh = true
-    }
-    if (state.tracked !== undefined) copy.tracked = state.tracked
-    ports.onState(copy)
+    ports.onState(snapshotOf(state, { marking: marking, selection: selection, profile: profile, chunkErrors: chunkErrors, fresh: fresh }))
   }
 
   /** Writes the ledger back; the review is still usable when this fails, so it never rejects. */

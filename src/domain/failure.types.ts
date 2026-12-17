@@ -1,0 +1,2 @@
+/** Why a suggestion did not reach the document: the addressing reasons, plus the ones found while applying. */
+export type FailureCause = 'not-found' | 'ambiguous' | 'conflict' | 'unsupported-paragraph-edit' | 'paragraph-changed' | 'command-error'
