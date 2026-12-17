@@ -65,6 +65,8 @@ export function renderSettings(props: SettingsProps): HTMLElement {
   head.appendChild(button({ ariaLabel: 'Volver', className: 'btn-subtle btn-icon', icon: icon('back', 20), onClick: props.onBack }))
   head.appendChild(el('h2', 'settings-title', 'Settings'))
   root.appendChild(head)
+  const body = el('div', 'settings-body')
+  root.appendChild(body)
 
   const profile = el('div', 'field')
   const profileLabel = el('label', 'field-label', 'Perfil de análisis') as HTMLLabelElement
@@ -85,10 +87,10 @@ export function renderSettings(props: SettingsProps): HTMLElement {
   })
   profile.appendChild(profileLabel)
   profile.appendChild(select)
-  root.appendChild(profile)
+  body.appendChild(profile)
 
   const instructions = el('div', 'field')
-  const instructionsLabel = el('label', 'field-label', 'Instrucciones globales de corrección') as HTMLLabelElement
+  const instructionsLabel = el('label', 'field-label field-title', 'Instrucciones globales de corrección') as HTMLLabelElement
   instructionsLabel.setAttribute('for', 'instructions-box')
   const box = el('textarea') as HTMLTextAreaElement
   box.id = 'instructions-box'
@@ -106,15 +108,9 @@ export function renderSettings(props: SettingsProps): HTMLElement {
   instructions.appendChild(el('p', 'field-hint', 'Reglas que quieres que el corrector vigile en todos tus documentos. Por ejemplo: subordinadas demasiado largas, muletillas o adverbios en -mente.'))
   instructions.appendChild(box)
   instructions.appendChild(counter)
-  root.appendChild(instructions)
+  body.appendChild(instructions)
 
-  root.appendChild(
-    switchRow('Insertar comentarios en Word', 'Si lo desactivas, las sugerencias no añaden comentarios en Word.', props.draft.insertWordComments, function (on) {
-      props.draft.insertWordComments = on
-      refresh()
-    })
-  )
-  root.appendChild(
+  body.appendChild(
     switchRow(
       'Enviar al hub las sugerencias que no se pudieron aplicar',
       'Cuando Word no puede aplicar una sugerencia, Stylistic envía al hub de este equipo la sugerencia y fragmentos de tu documento cercanos a donde falló, y el hub los guarda en su registro para poder corregir el fallo. El registro se queda en este equipo y solo sale de él si lo exportas desde el hub.',
@@ -126,8 +122,15 @@ export function renderSettings(props: SettingsProps): HTMLElement {
     )
   )
 
+  body.appendChild(
+    switchRow('Insertar comentarios en Word', 'Si lo desactivas, las sugerencias no añaden comentarios en Word.', props.draft.insertWordComments, function (on) {
+      props.draft.insertWordComments = on
+      refresh()
+    })
+  )
+
   const memory = el('div', 'field')
-  memory.appendChild(el('span', 'field-label', MEMORY_COPY.title))
+  memory.appendChild(el('span', 'field-label field-title', MEMORY_COPY.title))
   memory.appendChild(el('p', 'field-hint', MEMORY_COPY.description))
   const step = props.memory.step
   if (step === 'confirming' || step === 'clearing') {
@@ -145,7 +148,7 @@ export function renderSettings(props: SettingsProps): HTMLElement {
     if (step === 'cleared') memory.appendChild(el('p', 'memory-done', MEMORY_COPY.success))
     if (step === 'failed') memory.appendChild(el('p', 'save-error', MEMORY_COPY.failure))
   }
-  root.appendChild(memory)
+  body.appendChild(memory)
 
   const bar = el('div', 'save-bar')
   const error = el('p', 'save-error')
@@ -154,7 +157,7 @@ export function renderSettings(props: SettingsProps): HTMLElement {
   if (props.saving) save.insertBefore(spinner(true), save.firstChild)
   bar.appendChild(error)
   bar.appendChild(save)
-  root.appendChild(bar)
+  body.appendChild(bar)
 
   function refresh(): void {
     const used = (props.draft.correctionInstructions || '').length

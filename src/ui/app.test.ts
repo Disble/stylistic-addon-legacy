@@ -23,7 +23,7 @@ interface Harness {
   settle(): Promise<void>
 }
 
-function mount(options: { restored?: boolean; resolveFails?: boolean } = {}): Harness {
+function mount(options: { restored?: boolean; resolveFails?: boolean; selection?: string } = {}): Harness {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const calls: string[] = []
@@ -52,7 +52,7 @@ function mount(options: { restored?: boolean; resolveFails?: boolean } = {}): Ha
     hub: function () { return hub },
     prefs: createLocalPreferences({ get: function (k) { return store[k] }, set: function (k, v) { store[k] = v } }),
     documentTitle: function () { return 'Mi novela.docx' },
-    watchSelection: function (cb) { cb('') }
+    watchSelection: function (cb) { cb(options.selection || '') }
   }
   mountApp(root, env)
   return {
@@ -226,7 +226,9 @@ describe('the task pane', () => {
       click(h.root, '.cancel-row .btn')
       expect(text(h.root, '.cancel-row .btn-label')).toEqual(['Seguir esperando', 'Sí, cancelar'])
       expect(text(h.root, '.cancel-hint')).toEqual(['Se pierde lo que ya llevamos corregido.'])
-      click(h.root, '.cancel-row .btn-primary')
+      // The main add-in makes "Seguir esperando" the primary action and "Sí, cancelar" the secondary one.
+      expect(text(h.root, '.cancel-row .btn-primary .btn-label')).toEqual(['Seguir esperando'])
+      click(h.root, '.cancel-row .btn', 1)
       return h.settle()
     }).then(function () {
       expect(h.calls).toEqual(['cancel'])
@@ -279,7 +281,8 @@ describe('the task pane', () => {
         const box = h.root.querySelector('#instructions-box') as HTMLTextAreaElement
         box.value = '  vigila los -mente  '
         box.dispatchEvent(new Event('input'))
-        const off = h.root.querySelectorAll('.switch-input')[0] as HTMLInputElement
+        // The second switch is "Insertar comentarios en Word": the main add-in lists the apply-failure switch first.
+        const off = h.root.querySelectorAll('.switch-input')[1] as HTMLInputElement
         off.checked = false
         off.dispatchEvent(new Event('change'))
         const select = h.root.querySelector('#profile-select') as HTMLSelectElement
@@ -321,6 +324,197 @@ describe('the task pane', () => {
       return open(h).then(function () {
         click(h.root, '.settings-head .btn')
         expect(h.root.querySelector('.hero')).not.toBeNull()
+      })
+    })
+  })
+
+  describe('parity with the main add-in screens', () => {
+    function classesOf(nodes: NodeListOf<Element>): string[] {
+      const out: string[] = []
+      for (let i = 0; i < nodes.length; i++) out.push((nodes[i] as HTMLElement).className)
+      return out
+    }
+    const writing: FlowState = { phase: 'analyzing', items: [], progress: { pass: 'correction', section: 'writing' } }
+
+    it('idle: illustration, copy, then the full-width analyze button and the selection chip at the bottom', () => {
+      const h = mount({ selection: 'hola mundo' })
+      return h.settle().then(function () {
+        expect(classesOf(h.root.querySelectorAll('.hero > *'))).toEqual(['hero-main', 'hero-actions'])
+        expect(classesOf(h.root.querySelectorAll('.hero-main > *'))).toEqual(['hero-art', 'hero-copy'])
+        expect(classesOf(h.root.querySelectorAll('.hero-actions > *'))).toEqual(['btn btn-primary btn-block', 'selection-preview'])
+        expect(text(h.root, '.selection-preview')).toEqual(['Selección activa · 10 caracteres'])
+        expect(text(h.root, '.hero-copy .hero-title')).toEqual(['Listo para revisar tu texto'])
+        // The sparkles are html elements: Trident cannot run a css animation on an svg child.
+        expect(h.root.querySelectorAll('.hero-art > .spark').length).toBe(3)
+      })
+    })
+
+    it('error: the alert badge is an html element that pulses, the guidance sits under the message', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push({ phase: 'error', message: 'La consulta falló', retry: 'query', items: [] })
+        expect(classesOf(h.root.querySelectorAll('.hero-copy > *'))).toEqual(['hero-title hero-title-error', 'hero-text', 'hero-guidance'])
+        expect(h.root.querySelectorAll('.hero-art > .alert-badge').length).toBe(1)
+        expect(classesOf(h.root.querySelectorAll('.hero-actions > *'))).toEqual(['btn btn-primary btn-block'])
+      })
+    })
+
+    it('analysing: the elements come in the main add-in order, and the optional ones only when due', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push(writing)
+        expect(classesOf(h.root.querySelectorAll('.wait > *'))).toEqual(['wait-header', 'sr-only', 'stage stage-writing', 'journey', 'wait-now', 'pills', 'cat-pills', 'wait-spacer', 'cancel-row'])
+        h.push({ phase: 'analyzing', items: [], progress: { pass: 'static-check', section: 'reading' } })
+        expect(classesOf(h.root.querySelectorAll('.wait > *'))).toEqual(['wait-header', 'sr-only', 'stage stage-reading', 'journey', 'wait-now', 'wait-spacer', 'cancel-row'])
+        expect(text(h.root, '.wait-headline')).toEqual(['Revisión rápida'])
+        expect(text(h.root, '.wait-detail')).toEqual(['Ortografía, frases gastadas y hábitos de estilo. Sin IA.'])
+      })
+    })
+
+    it('analysing: six circles with an icon each; only the active step shows its name; the track fills', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push(writing)
+        const nodes = h.root.querySelectorAll('.journey-node')
+        expect(nodes.length).toBe(6)
+        for (let i = 0; i < 6; i++) expect(nodes[i]?.querySelectorAll('.journey-circle svg').length).toBe(1)
+        const labels = h.root.querySelectorAll('.journey-node > span:last-child')
+        expect(classesOf(labels)).toEqual(['sr-only', 'sr-only', 'sr-only', 'journey-label', 'sr-only', 'sr-only'])
+        expect(labels[3]?.textContent).toBe('En curso: Corrección')
+        expect(labels[0]?.textContent).toBe('Completado: Texto')
+        expect(labels[2]?.textContent).toBe('Omitido: Instrucciones')
+        expect((h.root.querySelector('.journey-track-fill') as HTMLElement).style.width).toBe('60%')
+        expect(h.root.querySelectorAll('.journey-active .journey-ring').length).toBe(1)
+      })
+    })
+
+    it('analysing: the screen is updated in place, so its css animations are not restarted', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push({ phase: 'analyzing', items: [], progress: { pass: 'static-check', section: 'reading' } })
+        const wait = h.root.querySelector('.wait')
+        const stage = h.root.querySelector('.stage')
+        const fill = h.root.querySelector('.journey-track-fill') as HTMLElement
+        expect(fill.style.width).toBe('20%')
+        h.push(writing)
+        expect(h.root.querySelector('.wait')).toBe(wait)
+        expect(h.root.querySelector('.stage')).toBe(stage)
+        expect(h.root.querySelector('.journey-track-fill')).toBe(fill)
+        expect(fill.style.width).toBe('60%')
+        expect(text(h.root, '.wait-headline')).toEqual(['Corrigiendo tu estilo'])
+      })
+    })
+
+    it('analysing: the stage class follows the section, and the quill is html with its own small svg', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push({ phase: 'analyzing', items: [], progress: { pass: 'correction', section: 'reading' } })
+        expect((h.root.querySelector('.stage') as HTMLElement).className).toBe('stage stage-reading')
+        expect(h.root.querySelectorAll('.stage .stage-ink').length).toBe(4)
+        expect(h.root.querySelectorAll('.stage .quill .quill-sway svg').length).toBe(2)
+        h.push({ phase: 'analyzing', items: [], progress: { pass: 'correction', section: 'checking' } })
+        expect((h.root.querySelector('.stage') as HTMLElement).className).toBe('stage stage-checking')
+      })
+    })
+
+    it('marking: the stage shrinks, the page shows the count and the card with its tally replaces the pills', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        const current = item('m', 'marked').suggestion
+        h.push({ phase: 'marking', items: [], marking: { current: current, total: 3 } } as unknown as FlowState)
+        expect((h.root.querySelector('.stage') as HTMLElement).className).toBe('stage stage-marking')
+        expect((h.root.querySelector('.stage') as HTMLElement).style.height).toBe('165.2px')
+        expect(text(h.root, '.stage-badge')).toEqual(['0/3'])
+        expect(text(h.root, '.wait-headline')).toEqual(['Marcando cambios en Word'])
+        expect(text(h.root, '.mark-category')).toEqual(['Estilo'])
+        expect(text(h.root, '.mark-kind')).toEqual(['Cambio con control de cambios'])
+        expect(text(h.root, '.mark-tally')).toEqual(['Llevando cada sugerencia a su lugar…'])
+        expect(h.root.querySelectorAll('.stage-mark').length).toBe(3)
+        expect(text(h.root, '.cancel-hint')).toEqual(['Si cancelas ahora, se conservan los cambios ya marcados.'])
+      })
+    })
+
+    it('result: the analyze button is full width at the top, the status bar goes after the results', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        h.push({ phase: 'done', items: [item('m', 'marked')], fresh: true })
+        const top = h.root.querySelector('.view > *') as HTMLElement
+        expect(top.className).toBe('btn btn-primary btn-block')
+        const kids = classesOf(h.root.querySelectorAll('.view > *'))
+        expect(kids[kids.length - 1]).toContain('statusbar')
+        expect(text(h.root, '.strip-note')).toEqual(['Revísalos aquí o con el control de cambios de Word.'])
+      })
+    })
+
+    it('result: the analyze button, selection chip and chips stay pinned above the scrolling list, by structure', () => {
+      const h = mount({ selection: 'Una frase elegida' })
+      return h.settle().then(function () {
+        h.push({ phase: 'done', items: [item('a', 'marked'), item('b', 'marked')], fresh: true, profile: 'pending' })
+        const top = classesOf(h.root.querySelectorAll('.view > *'))
+        expect(top[0]).toBe('btn btn-primary btn-block')
+        expect(top[1]).toContain('selection-preview')
+        const kids = classesOf(h.root.querySelectorAll('.results > *'))
+        expect(kids).toEqual(['chips', 'results-scroll'])
+        const scroll = h.root.querySelector('.results-scroll') as HTMLElement
+        expect(scroll.querySelector('.chips')).toBeNull()
+        expect(scroll.querySelector('.btn-block')).toBeNull()
+        expect(scroll.querySelector('.strip')).not.toBeNull()
+        expect(scroll.querySelectorAll('.card').length).toBe(2)
+        expect((h.root.querySelector('.app-body') as HTMLElement).className).toBe('app-body app-body-split')
+        expect(text(h.root, '.strip-title')).toEqual(['2 cambios marcados en tu documento'])
+        expect(text(h.root, '.strip-note')).toEqual(['Revísalos aquí o con el control de cambios de Word. Tu perfil de estilo se actualiza en segundo plano.'])
+        click(h.root, '.chip', 1)
+        expect((h.root.querySelector('.strip') as HTMLElement).className).toBe('strip strip-still')
+      })
+    })
+
+    it('result: the list, not the body, gets the explicit height: what is left under the fixed top part and the status bar', () => {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 455 })
+      const h = mount()
+      return h.settle().then(function () {
+        h.push({ phase: 'done', items: [item('a', 'marked')], fresh: true })
+        const list = h.root.querySelector('.results-scroll') as HTMLElement
+        // 455 minus the 8 px margin of the status bar after the list (its measured height is 0 in jsdom).
+        expect(list.style.height).toBe('447px')
+        delete (HTMLElement.prototype as unknown as { clientHeight?: number }).clientHeight
+      })
+    })
+
+    it('fits the scrolling body to the inner height of the app container minus the footer, which Trident does not work out by itself', () => {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 455 })
+      const h = mount()
+      return h.settle().then(function () {
+        const body = h.root.querySelector('.app-body') as HTMLElement
+        expect(body.style.height).toBe('455px')
+        delete (HTMLElement.prototype as unknown as { clientHeight?: number }).clientHeight
+      })
+    })
+
+    it('settings: the header stays in view; a scroll of the fixed body (Trident does it to reveal a focused field) is undone', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        click(h.root, '.footer .btn-icon')
+        const body = h.root.querySelector('.app-body') as HTMLElement
+        body.scrollTop = 70
+        body.dispatchEvent(new Event('scroll'))
+        expect(body.scrollTop).toBe(0)
+        const field = h.root.querySelector('.field textarea') as HTMLTextAreaElement
+        expect(field.getAttribute('placeholder')).toContain('Vigila subordinadas')
+      })
+    })
+
+    it('settings: the sections come in the main add-in order, under a header with the back button and the title', () => {
+      const h = mount()
+      return h.settle().then(function () {
+        click(h.root, '.footer .btn-icon')
+        expect(text(h.root, '.settings .field-label, .settings .switch-label')).toEqual([
+          'Perfil de análisis',
+          'Instrucciones globales de corrección',
+          'Enviar al hub las sugerencias que no se pudieron aplicar',
+          'Insertar comentarios en Word',
+          'Memoria de revisión'
+        ])
+        expect(classesOf(h.root.querySelectorAll('.settings-head > *'))).toEqual(['btn btn-subtle btn-icon', 'settings-title'])
       })
     })
   })

@@ -111,7 +111,7 @@ modules, fast mode), and its console telemetry.
 | ID | Main add-in | Legacy now | Verdict |
 |---|---|---|---|
 | P50 | Summary strip: green box, check icon, "{n} cambio marcado en tu documento"/"cambios marcados", note "Revísalos aquí o con el control de cambios de Word." plus the profile sentence ("Tu perfil de estilo se actualiza en segundo plano." / "Tu perfil de estilo ya está al día."), visible 5 s, folds 0.5 s | strip, 5 s then 0.5 s fold | done cc9aca9 |
-| P51 | Filter chips (single select): Todas, Alta, Media, Baja, Aceptadas, Rechazadas, No aplicadas, each with count, aria "Mostrar ... (n)", `aria-pressed`, sticky bar; empty buckets disappear; filter resets only on new data | chips; the bar is held by script because IE11 has no `position: sticky` | done f88284f, cc9aca9 (the pinning needs a look in IE11) |
+| P51 | Filter chips (single select): Todas, Alta, Media, Baja, Aceptadas, Rechazadas, No aplicadas, each with count, aria "Mostrar ... (n)", `aria-pressed`, pinned bar (outside the scrolling list); empty buckets disappear; filter resets only on new data | chips; the bar is held by script because IE11 has no `position: sticky` | done f88284f, cc9aca9 (the pinning needs a look in IE11) |
 | P52 | Sections "Por revisar", "Revisadas", "No aplicadas" with counts, empty texts "No hay sugerencias para mostrar." / "Sin sugerencias en este filtro." | three sections with counts | done f88284f, cc9aca9 |
 | P53 | Order: active, processed, failed; inside a group the analysis order | groups in order | done f88284f |
 | P54 | Chips aria-label carries the progress sentence ("Te faltan {r} de {a} sugerencias aplicadas por revisar. …", plurals and the extra parts) | label of the "Todas" chip | done f88284f |
@@ -140,26 +140,26 @@ modules, fast mode), and its console telemetry.
 
 | ID | Main add-in | Legacy now | Verdict |
 |---|---|---|---|
-| P70 | Header "Analizando tu texto" + document name (ellipsis) | header | done cc9aca9 |
+| P70 | Header "Analizando tu texto" + document name (ellipsis) | header: title 16/22, document name 12/16 with ellipsis | written, needs Word 2016 side by side (T9) |
 | P71 | Headline/detail per stage: no progress "Preparando tu texto" / "Abriendo el manuscrito en Stylistic Hub…"; static-check "Revisión rápida" / "Ortografía, frases gastadas y hábitos de estilo. Sin IA."; instructions "Aplicando tus instrucciones" with reading/writing/checking lines; correction "Corrigiendo tu estilo" with the rotating focus line (every 2600 ms over estilo, puntuación, léxico, gramática, tipografía, ortografía), "Anotando sugerencias al margen…", "Una última lectura antes de entregártelas…"; locating "Sugerencias validadas" / "Ubicándolas en tu documento."; marking "Marcando cambios en Word" / "{marked} de {total}" | `domain/waiting.ts` | done b55c970 |
-| P72 | Journey of six nodes (Texto, Revisión, Instrucciones, Corrección, Ubicación, Marcado), done/active/pending/skipped, track fill, ripple on the active node, sr-only prefixes | journey as a table, ripple | done cc9aca9 |
-| P73 | Section pills Leyendo / Anotando / Repasando (done, active, pending) during instructions and correction | section pills | done cc9aca9 |
-| P74 | Category pills with the "+1 {categoría}" beat schedule during correction | category pills and "+1" beats | done b55c970, cc9aca9 |
-| P75 | Marking card (category chip, kind "Cambio con control de cambios"/"Comentario al margen", anchor and suggestion, justification) and tally "En tu documento: Estilo 2 · …" | marking card and tally | done b55c970, cc9aca9 |
-| P76 | Instructions excerpt "Tus instrucciones de corrección" «…» (280 chars, 2 lines) when an instructions pass runs | excerpt | done cc9aca9 |
-| P77 | Profile note "Aprendiendo tu estilo" while the profile is pending | note | done cc9aca9 |
-| P78 | Cancel: "Cancelar" then "Seguir esperando" / "Sí, cancelar" with stage hints ("Se pierde lo que ya llevamos corregido." before marking; "Si cancelas ahora, se conservan los cambios ya marcados." / "Se conservan los cambios ya marcados." while marking); status "Análisis cancelado en backend." / "No se pudo cancelar el análisis: {e}" | confirmation; marking stops and keeps what is marked | done cc9aca9 |
-| P79 | Quill stage SVG (page, ink lines, reading band, checking sweep, quill path animation, star twinkle, page marks, badge) | page, ink, reading band, sweep and quill moved by script (`ui/waiting.ts`); no star twinkle and no badge | partial cc9aca9: the drawing is simplified; needs a look in IE11 |
+| P72 | Journey of six nodes (Texto, Revisión, Instrucciones, Corrección, Ubicación, Marcado), done/active/pending/skipped, track fill, ripple on the active node, sr-only prefixes | six 32 px circles with an icon each, track whose fill grows (600 ms), only the active step named (the others sr-only), halo ring (ripple, html element) on the active circle, circle colour fades (400 ms) | written, needs Word 2016 side by side (T9) |
+| P73 | Section pills Leyendo / Anotando / Repasando (done, active, pending) during instructions and correction | section pills as the main add-in draws them (dot, fill fades 400 ms, active dot twinkles) | written, needs Word 2016 side by side (T9) |
+| P74 | Category pills with the "+1 {categoría}" beat schedule during correction | category pills (colours fade 600 ms) and the "+1 {categoría}" notice beside the page, inside the stage, as the main add-in does | written, needs Word 2016 side by side (T9) |
+| P75 | Marking card (category chip, kind "Cambio con control de cambios"/"Comentario al margen", anchor and suggestion, justification) and tally "En tu documento: Estilo 2 · …" | card with the marigold category chip, the kind beside it, a spinner, the anchor struck through and the new text, the justification, the tally; each suggestion is a new card that fades in | written, needs Word 2016 side by side (T9) |
+| P76 | Instructions excerpt "Tus instrucciones de corrección" «…» (280 chars, 2 lines) when an instructions pass runs | excerpt, clamped by max-height (36 px): IE11 has no `-webkit-line-clamp`, so a third line is cut without an ellipsis | partial (T9): no ellipsis at the cut |
+| P77 | Profile note "Aprendiendo tu estilo" while the profile is pending | note inside the stage, top left, with the orbiting dashed dot | written, needs Word 2016 side by side (T9) |
+| P78 | Cancel: "Cancelar" then "Seguir esperando" / "Sí, cancelar" with stage hints ("Se pierde lo que ya llevamos corregido." before marking; "Si cancelas ahora, se conservan los cambios ya marcados." / "Se conservan los cambios ya marcados." while marking); status "Análisis cancelado en backend." / "No se pudo cancelar el análisis: {e}" | full-width large buttons; "Seguir esperando" is the primary one and "Sí, cancelar" the secondary one, as in the main add-in; the hint follows the marking stage only (not locating) | written, needs Word 2016 side by side (T9) |
+| P79 | Quill stage SVG (page, ink lines, reading band, checking sweep, quill path animation, star twinkle, page marks, badge) | the stage is html: still art in one svg, every moving part (ink lines, reading band, checking sweep, page marks, count badge, quill with its sway and its nib star, corner star) an html element with the main add-in's own keyframes (8 s write, 10 s read, 1.8 s sweep, 1.1 s sway, 1.6 s twinkle) and its own 320 x 236 units, scaled by script; the stage shrinks to 0.7 while Word marks | written, needs Word 2016 side by side (T9). Not ported: the amber sketch lines while the hub writes (the count of notices is not in `WaitingView`, `domain/waiting.ts` is outside T9) |
 | P79b | `role=status` live region with "{headline}. {section}" | live region | done cc9aca9 |
 
 ## I. Idle, error, restoring
 
 | ID | Main add-in | Legacy now | Verdict |
 |---|---|---|---|
-| P80 | Idle hero: document illustration with wand and three sparkles (pulse 2200/2600/1800 ms), "Listo para revisar tu texto", "Analiza el documento completo o selecciona un fragmento para empezar.", button, selection preview | hero with a drawn page, wand and three pulsing sparkles | partial cc9aca9: the illustration is redrawn by hand, not the main add-in's artwork |
-| P81 | Error hero: document with red alert badge (pulse 2400 ms); title "No pudimos recuperar el resultado" (retry-query) or "El análisis no pudo completarse"; message; guidance; button "Reintentar consulta"/"Reintentar análisis" | error hero | done cc9aca9 |
+| P80 | Idle hero: document illustration with wand and three sparkles (pulse 2200/2600/1800 ms), "Listo para revisar tu texto", "Analiza el documento completo o selecciona un fragmento para empezar.", button, selection preview | AnalysisHeroShell frame: illustration and copy centred, 200 px art on the main add-in's 240 x 200 drawing, title 16/22, subtitle 12/16, full-width analyze button and the selection chip at the bottom; the three sparkles pulse as html elements (2200/2600/1800 ms) | written, needs Word 2016 side by side (T9) |
+| P81 | Error hero: document with red alert badge (pulse 2400 ms); title "No pudimos recuperar el resultado" (retry-query) or "El análisis no pudo completarse"; message; guidance; button "Reintentar consulta"/"Reintentar análisis" | same shell: title 20/28, message 14/20, guidance 12/16, red alert badge pulsing as an html element (2400 ms), full-width retry button | written, needs Word 2016 side by side (T9) |
 | P82 | Restoring skeleton (wave, bars 16/12/20/12 px, three cards, two 72x24 buttons) | skeleton | done cc9aca9 |
-| P83 | Selection preview: "Selección activa · {n} caracteres" with the text in a tooltip, on `DocumentSelectionChanged` | `watchSelection` in `word.ts` | written, needs Word cc9aca9 |
+| P83 | Selection preview: "Selección activa · {n} caracteres" with the text in a tooltip, on `DocumentSelectionChanged` | chip as the main add-in draws it (grey fill, border, brand icon, 12 px semibold label, text in `title`), shown on the idle, error and result screens | written, needs Word 2016 (T9 for the look) |
 | P84 | Dialog "¿Cerrar la revisión?" (modal, Esc and backdrop close, focus trapped) | dialog with Esc and backdrop; focus moves in but is not trapped | partial cc9aca9 |
 | P85 | Pane opened outside the hub shows the token message | yes | done (T5) |
 
@@ -167,14 +167,14 @@ modules, fast mode), and its console telemetry.
 
 | ID | Main add-in | Legacy now | Verdict |
 |---|---|---|---|
-| P90 | Page: `#app-body` flex column, padding 20px 16px 0, scroll area `.workflow` with the footer outside it; background white (FluentProvider) | frame | done cc9aca9 |
+| P90 | Page: `#app-body` flex column, padding 20px 16px 0, scroll area `.workflow` with the footer outside it; background white (FluentProvider) | frame: `.app-body` scroll area with 20/16/0 padding, the footer outside it; the settings page keeps its header fixed and scrolls its own body | done (T9) |
 | P91 | Font 'Segoe UI' stack; sizes 12/16, 14/20, 16/22, 20/28; weights 400/600 | type scale | done cc9aca9 |
 | P92 | Colours (webLightTheme): fg1 #242424, fg2 #424242, fg3 #616161, fg4 #707070, stroke1 #d1d1d1, stroke2 #e0e0e0, brand #0f6cbd (hover #115ea3, pressed #0c3b5e), brand bg2 #ebf3fc, fg2 brand #115ea3, success bg #f1faf1 / fg #0e700e, danger fg #bc2f32, orange fg #c43501 | colours | done cc9aca9 |
 | P93 | Buttons: 32 px high, padding 5/12, radius 4, 14/20 w600, hover/pressed colours, disabled colours; small 3/8 12/16 w400; icon-only 32x32 | buttons | done cc9aca9 |
 | P94 | Fluent Dropdown, Textarea (bottom border #616161 and brand focus bar), Switch (40x20 track), MessageBar, Tooltip | native select, textarea and checkbox re-styled | partial cc9aca9: no Fluent Dropdown or Tooltip (the gear has a `title`) |
 | P95 | Focus ring: black 1 px border and inset ring on buttons (keyboard only) | focus ring on every focus | partial cc9aca9 (no `:focus-visible` in IE11) |
 | P96 | Keyboard: native buttons, Enter/Space, chips `aria-pressed`, dialog Esc and trap | native buttons, `aria-pressed`, Esc on the dialog | partial cc9aca9 |
-| P97 | `prefers-reduced-motion: reduce` switches animations off | n/a | impossible: IE11 does not know the media query; animations are short and the user can turn Windows animations off, which IE11 honours for its own transitions only |
+| P97 | `prefers-reduced-motion: reduce` switches animations off | same `@media (prefers-reduced-motion: reduce)` rule as the main add-in (animations and transitions off, ink lines drawn in full) | written (T9): IE11 ignores the query, so the rule only matters in newer webviews |
 | P98 | CSS grid (Field, MessageBar, journey, settings header) | flex and table | done cc9aca9 |
 | P99 | `taskpane.html` hides the app on Trident ("Esta versión de Stylistic requiere un webview moderno…") | n/a | n/a: this module exists for Trident |
 
@@ -227,7 +227,18 @@ for a given comment is unchanged.
 
 - Review memory lives in the document settings as JSON, not a custom XML part (WordApi 1.4).
 - Local preferences keep the main add-in's keys and values, in `localStorage`.
-- `position: sticky` is not in IE11: `ui/results.ts` `pinChips` holds the filter bar with the scroll position.
-- SVG parts are moved by setting attributes from `requestAnimationFrame` (CSS transforms do not apply to SVG in Trident).
+- `position: sticky` is not in IE11: the result screen is split by structure instead. The analyze button, selection chip and chips bar sit above `.results-scroll`, the only scrolling element, and `fitBody` gives it the height left under them and the status bar. Difference: the green notice scrolls with the list (in the main add-in it is above the sticky chips, so it also scrolls away).
+- Moving parts are html elements with their own small svg, animated by CSS keyframes (T9, L22: the `requestAnimationFrame` script on svg attributes
+  froze in Word 2016). The waiting screen is built once and patched in place (`createWaitingScreen`): a css animation restarts when its
+  element is put back in the document, so a redrawn screen would never move.
 - No clean-up of resolved comments (P27), no Track Changes switch (P15, P28), no accept/reject with Track Changes on (P22): all need
   WordApi 1.4 and are recorded as impossible above.
+
+### T9: what is not matched (S7)
+
+- Amber sketch lines on the page while the hub writes: `WaitingView` has no count of notices.
+- MessageBar: the main add-in draws an intent icon; the legacy status bar has none. The status bar now follows the screen, as there.
+- Fluent Dropdown chevron: IE11 draws the native select arrow.
+- The suggestion card anatomy and the restoring skeleton were not re-compared in T9.
+- Nothing of this was run in Internet Explorer 11 by T9: the screens were rendered in a current Chromium for layout, and the unit tests
+  cover the structure. The Word 16.0.9126 side-by-side check is still owed.

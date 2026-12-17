@@ -50,7 +50,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
 - [ ] T6 (S6) Build that meets the hub's add-in contract; signed module release. inline.
 - [ ] T7 (S6) Hub: offer this module instead of refusing when Word is older than 2308. inline, hub repo.
 - [ ] T8 (S5) Remaining parity with the main add-in, listed after T5 from what is still missing.
-- [ ] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop).
+- [x] T9 (S7) Rebuild the pane screens after the main add-in. delegated (context backstop). Proof L24.
 
 ## Log
 
@@ -239,3 +239,14 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   AnalysisWaitingMotion.constants.ts. The legacy shows all six labels in 48px cells (overlap) and has no
   equivalent of most of the motion. The original's document shows the revisions struck through; the legacy's
   Word 2016 showed the final text (view "Simple markup"): cause not yet known.
+- L24 (2026-12-16, evidence) T9 in Word 16.0.9126 after four rounds against the captures: idle, analysing (stage,
+  six circles, only the active name, sweep, quill by stage, toast "+1 Ortografía", halo), marking (badge 1/6,
+  card, "Aprendiendo tu estilo"), result (green notice that folds after about five seconds, pinned button and
+  chips, visible scrollbar) and settings (fixed header, grey placeholder) match the main add-in's frames
+  (E:/vm/shots/legacy-ui4/s1.png, E:/vm/shots/set2.png). Causes found on the way: the pane was redrawn whole
+  on each state, which restarted every CSS animation; the quill was an SVG child, which Internet Explorer does
+  not animate; a flex body gets no height in Internet Explorer, so it now gets one in pixels; the scrollbar
+  was hidden by `-ms-autohiding-scrollbar`. The revision view: the main add-in changes only the tracking
+  mode, never Word's markup view; the Word 2016 of the test was in "Simple markup". Not matched: amber
+  sketch lines while the hub writes, the notice icon, the select's chevron, ellipsis on the instructions
+  excerpt. Not compared in Word 2016: error and not-ready screens, the restoring skeleton, the card in detail.

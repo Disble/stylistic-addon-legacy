@@ -10,12 +10,13 @@ import type { Flow, FlowState } from '../flow'
 import type { Hub } from '../hub'
 import { button, clear, el } from './dom'
 import { icon } from './icons'
-import { errorHero, idleHero, restoringSkeleton, analyzeButton } from './hero'
-import { pinChips, renderResults } from './results'
+import { errorHero, idleHero, restoringSkeleton, analyzeButton, selectionPreview } from './hero'
+import { renderResults } from './results'
 import type { ResultsModel } from './results'
 import { renderSettings } from './settings'
 import type { MemoryStep } from './settings'
-import { createStage, instructionsExcerpt, motionOf, renderWaiting } from './waiting'
+import { createWaitingScreen, instructionsExcerpt, motionOf } from './waiting'
+import type { WaitingProps, WaitingScreen } from './waiting'
 
 const TRACKED_NOTICE =
   'Este documento tiene activado el control de cambios, así que los cambios quedan como tuyos en Word. Acéptalos o recházalos desde la pestaña Revisar.'
@@ -59,6 +60,7 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
   let wordSlowTimer: number | undefined
   let strip: ResultsModel['strip']
   let stripCounter = 0
+  let stripPlayedId = 0
   let stripTimer: number | undefined
   let status: { text: string; type: 'success' | 'error' } | undefined
   let statusTimer: number | undefined
@@ -75,7 +77,10 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
   let hadReview = false
   let freshHandled = false
   let savedInstructions: string | null = null
-  const stage = createStage()
+  let waitingScreen: WaitingScreen | undefined
+  let lastSelectionText: string | undefined
+  /** The nodes of the last full draw, so a waiting screen that stays can be patched without redrawing the frame. */
+  let drawn: { app: HTMLElement; view: HTMLElement; status: typeof status; statusNode?: HTMLElement; toast: typeof toast; toastNode?: HTMLElement } | undefined
 
   let saved: SettingsValues = { correctionInstructions: null, profile: env.prefs.profile(), reportApplyFailures: env.prefs.reportApplyFailures(), insertWordComments: env.prefs.insertWordComments() }
   let draft: SettingsValues = copyValues(saved)
@@ -130,6 +135,7 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
     const wasWaiting = isWaiting(current)
     current = next
     const now = Date.now()
+    if (!isWaiting(next) || !wasWaiting) waitingScreen = undefined
     if (isWaiting(next)) {
       if (!wasWaiting) {
         waiting = beginWaiting()
@@ -339,18 +345,55 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
     onDiscardAll: function (): void { discard(failedIds()) }
   }
 
+  function statusBarNode(): HTMLElement | undefined {
+    if (!status) return undefined
+    const bar = el('div', 'statusbar statusbar-' + status.type, status.text)
+    bar.setAttribute('role', status.type === 'error' ? 'alert' : 'status')
+    return bar
+  }
+
+  function confirmCancel(): void {
+    cancelling = true
+    render()
+    getFlow().cancel().then(function () {
+      cancelling = false
+      askingCancel = false
+      showStatus('Análisis cancelado en backend.', 'success')
+      render()
+    }, function (error: unknown) {
+      cancelling = false
+      askingCancel = false
+      showStatus('No se pudo cancelar el análisis: ' + ((error ? (error as Error).message : '') || 'error desconocido'), 'error')
+      render()
+    })
+  }
+
+  function waitingProps(): WaitingProps {
+    const waitingView = deriveWaitingView(waiting, Date.now())
+    waitingSignature = JSON.stringify(waitingView) + askingCancel + cancelling
+    return {
+      view: waitingView,
+      documentTitle: env.documentTitle(),
+      instructionsExcerpt: instructionsExcerpt(savedInstructions),
+      stage: waiting.stage,
+      motion: motionOf(waiting),
+      askingCancel: askingCancel,
+      cancelling: cancelling,
+      onAskCancel: function () { askingCancel = true; render() },
+      onKeepWaiting: function () { askingCancel = false; render() },
+      onConfirmCancel: confirmCancel
+    }
+  }
+
   function body(): HTMLElement {
     const node = el('div', 'view')
     if (restoring) {
       node.appendChild(restoringSkeleton())
       return node
     }
-    if (status) {
-      const bar = el('div', 'statusbar statusbar-' + status.type, status.text)
-      bar.setAttribute('role', status.type === 'error' ? 'alert' : 'status')
-      node.appendChild(bar)
-    }
     if (view === 'settings') {
+      const bar = statusBarNode()
+      if (bar) node.appendChild(bar)
       node.appendChild(
         renderSettings({
           draft: draft,
@@ -372,43 +415,23 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
     if (state.phase === 'idle' || state.phase === 'checking') {
       node.appendChild(idleHero({ note: heroNote, selection: selection, busy: state.phase === 'checking', onAnalyze: analyze }))
     } else if (state.phase === 'not-ready' || state.phase === 'error') {
-      node.appendChild(errorHero({ message: state.message || (state.phase === 'not-ready' ? 'Stylistic Hub no está listo.' : 'Error desconocido'), retryQuery: state.retry === 'query', onRetry: state.retry === 'query' ? retryQuery : analyze }))
-    } else if (isWaiting(state)) {
-      const waitingView = deriveWaitingView(waiting, Date.now())
-      waitingSignature = JSON.stringify(waitingView) + askingCancel + cancelling
       node.appendChild(
-        renderWaiting({
-          view: waitingView,
-          documentTitle: env.documentTitle(),
-          instructionsExcerpt: instructionsExcerpt(savedInstructions),
-          marking: waiting.stage === 'marking' || waiting.stage === 'locating',
-          askingCancel: askingCancel,
-          cancelling: cancelling,
-          stage: stage,
-          onAskCancel: function () { askingCancel = true; render() },
-          onKeepWaiting: function () { askingCancel = false; render() },
-          onConfirmCancel: function () {
-            cancelling = true
-            render()
-            getFlow().cancel().then(function () {
-              cancelling = false
-              askingCancel = false
-              showStatus('Análisis cancelado en backend.', 'success')
-              render()
-            }, function (error: unknown) {
-              cancelling = false
-              askingCancel = false
-              showStatus('No se pudo cancelar el análisis: ' + ((error ? (error as Error).message : '') || 'error desconocido'), 'error')
-              render()
-            })
-          }
+        errorHero({
+          message: state.message || (state.phase === 'not-ready' ? 'Stylistic Hub no está listo.' : 'Error desconocido'),
+          retryQuery: state.retry === 'query',
+          selection: selection,
+          onRetry: state.retry === 'query' ? retryQuery : analyze
         })
       )
+    } else if (isWaiting(state)) {
+      if (!waitingScreen) waitingScreen = createWaitingScreen()
+      waitingScreen.update(waitingProps())
+      node.appendChild(waitingScreen.node)
     } else {
-      const analyzeRow = el('div')
-      analyzeRow.style.marginBottom = '12px'
-      analyzeRow.appendChild(analyzeButton(false, analyze))
-      node.appendChild(analyzeRow)
+      const stripPlayed = !!strip && stripPlayedId === strip.id
+      if (strip) stripPlayedId = strip.id
+      node.appendChild(analyzeButton(false, analyze))
+      if (selection) node.appendChild(selectionPreview(selection.count, selection.text))
       node.appendChild(
         renderResults(
           {
@@ -420,6 +443,7 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
             feedbackOpen: feedbackOpen,
             feedbackComments: feedbackComments,
             strip: strip,
+            stripPlayed: stripPlayed,
             wordSlow: wordSlow,
             trackedNotice: TRACKED_NOTICE
           },
@@ -427,6 +451,9 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
         )
       )
     }
+    // The main add-in puts its status bar after the screen it belongs to.
+    const bar = statusBarNode()
+    if (bar) node.appendChild(bar)
     return node
   }
 
@@ -450,15 +477,19 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
     return bar
   }
 
-  function overlays(app: HTMLElement): void {
-    if (toast) {
-      const node = el('div', 'toast')
-      node.setAttribute('role', 'status')
-      node.appendChild(el('span', undefined, toast.text))
-      const action = toast.action
-      if (action) node.appendChild(button({ label: action.label, className: 'btn-small', onClick: action.run }))
-      app.appendChild(node)
-    }
+  function toastNode(): HTMLElement | undefined {
+    if (!toast) return undefined
+    const node = el('div', 'toast')
+    node.setAttribute('role', 'status')
+    node.appendChild(el('span', undefined, toast.text))
+    const action = toast.action
+    if (action) node.appendChild(button({ label: action.label, className: 'btn-small', onClick: action.run }))
+    return node
+  }
+
+  function overlays(app: HTMLElement): HTMLElement | undefined {
+    const note = toastNode()
+    if (note) app.appendChild(note)
     if (dialog) {
       const backdrop = el('div', 'backdrop')
       backdrop.addEventListener('click', function () { dialog = false; render() })
@@ -480,23 +511,98 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
       const first = box.querySelector('button') as HTMLElement | null
       if (first) first.focus()
     }
+    return note
+  }
+
+  /**
+   * While the waiting screen stays on screen it is patched in place and the frame is left alone: a css animation
+   * restarts when its element is put back in the document, so redrawing the screen would freeze the motion. Only the
+   * status bar and the toast, which can change meanwhile, are swapped.
+   */
+  function patchWaiting(): boolean {
+    const d = drawn
+    if (!d || !waitingScreen || !isWaiting(current) || view !== 'main' || restoring || dialog || !root.contains(waitingScreen.node)) return false
+    waitingScreen.update(waitingProps())
+    if (d.status !== status) {
+      if (d.statusNode && d.statusNode.parentNode) d.statusNode.parentNode.removeChild(d.statusNode)
+      d.statusNode = statusBarNode()
+      if (d.statusNode) d.view.appendChild(d.statusNode)
+      d.status = status
+    }
+    if (d.toast !== toast) {
+      if (d.toastNode && d.toastNode.parentNode) d.toastNode.parentNode.removeChild(d.toastNode)
+      d.toastNode = toastNode()
+      if (d.toastNode) d.app.appendChild(d.toastNode)
+      d.toast = toast
+    }
+    return true
+  }
+
+  /**
+   * Trident does not size a scrolling flex child from its parent, so the body gets an explicit height: the pane
+   * minus the footer. The settings body (under its fixed header) gets one too.
+   */
+  function fitBody(): void {
+    const content = root.querySelector('.app-body') as HTMLElement | null
+    if (!content) return
+    const foot = root.querySelector('.footer') as HTMLElement | null
+    // The app container's own inner height (the footer is fully visible within it), less the footer's outer height.
+    // The body is border-box, so its 20 px top padding is inside the height.
+    const app = root.querySelector('.app') as HTMLElement | null
+    const total = app ? app.clientHeight : 0
+    const height = Math.floor(total) - (foot ? Math.ceil(foot.getBoundingClientRect().height) : 0)
+    if (height <= 0) return
+    content.style.height = height + 'px'
+    content.style.flex = '0 0 auto'
+    const sb = content.querySelector('.settings-body') as HTMLElement | null
+    const head = content.querySelector('.settings-head') as HTMLElement | null
+    if (sb && head) sb.style.height = Math.max(0, height - 20 - head.offsetHeight) + 'px'
+    // Results: what sits above the list (button, selection chip, chips) and below it (status bar) stays out of the
+    // scroll, so the list gets whatever height is left.
+    const list = content.querySelector('.results-scroll') as HTMLElement | null
+    if (list) {
+      const bodyTop = content.getBoundingClientRect().top
+      const listTop = list.getBoundingClientRect().top
+      let below = 0
+      for (let n = list.parentNode && (list.parentNode as HTMLElement).nextSibling; n; n = n.nextSibling) {
+        if (n.nodeType === 1) below += Math.ceil((n as HTMLElement).getBoundingClientRect().height) + 8
+      }
+      list.style.height = Math.max(0, Math.floor(height - (listTop - bodyTop) - below)) + 'px'
+    }
   }
 
   function render(): void {
+    if (patchWaiting()) return
     const old = root.querySelector('.app-body') as HTMLElement | null
+    const oldList = root.querySelector('.results-scroll') as HTMLElement | null
     const scroll = old ? old.scrollTop : 0
+    const listScroll = oldList ? oldList.scrollTop : 0
     clear(root)
     const app = el('div', 'app')
-    const content = el('div', 'app-body')
-    content.appendChild(body())
+    const viewNode = body()
+    // Settings and results keep a fixed top part; only their own list scrolls, so the body itself does not.
+    const split = view === 'settings' ? ' app-body-settings' : viewNode.querySelector('.results-scroll') ? ' app-body-split' : ''
+    const content = el('div', 'app-body' + split)
+    content.appendChild(viewNode)
     app.appendChild(content)
     const foot = footer()
     if (foot) app.appendChild(foot)
-    overlays(app)
+    const toastShown = overlays(app)
     root.appendChild(app)
-    content.scrollTop = scroll
-    content.addEventListener('scroll', function () { pinChips(content) })
-    pinChips(content)
+    if (split) {
+      // The body is fixed: only the list inside it scrolls. Trident can still scroll an overflow:hidden box to reveal
+      // a focused field, which pushes the header out of view, so any such scroll is undone.
+      content.addEventListener('scroll', function () { if (content.scrollTop !== 0) content.scrollTop = 0 })
+    } else {
+      content.scrollTop = scroll
+    }
+    fitBody()
+    const list = viewNode.querySelector('.results-scroll') as HTMLElement | null
+    if (list) list.scrollTop = listScroll
+    const statusShown = viewNode.querySelector('.statusbar') as HTMLElement | null
+    drawn = { app: app, view: viewNode, status: status, statusNode: statusShown || undefined, toast: toast, toastNode: toastShown }
+    // The stage is measured once it is in the document.
+    if (waitingScreen && root.contains(waitingScreen.node)) waitingScreen.fit()
   }
 
   // The dialog traps the keyboard: Esc closes it.
@@ -507,24 +613,23 @@ export function mountApp(root: HTMLElement, env: AppEnv): void {
     }
   })
 
-  // The waiting screen is redrawn when what it shows changes; the quill moves on every animation frame.
+  // The waiting screen is patched when what it shows changes; the quill and the page move by css alone.
   window.setInterval(function () {
     if (!isWaiting(current) || view !== 'main') return
     const signature = JSON.stringify(deriveWaitingView(waiting, Date.now())) + askingCancel + cancelling
     if (signature !== waitingSignature) render()
   }, 400)
-  function animate(): void {
-    if (isWaiting(current)) {
-      const v = deriveWaitingView(waiting, Date.now())
-      stage.update(motionOf(v), Date.now(), v.marked, v.total)
-    }
-    window.requestAnimationFrame(animate)
-  }
-  window.requestAnimationFrame(animate)
+  window.addEventListener('resize', function () {
+    fitBody()
+    if (waitingScreen) waitingScreen.fit()
+  })
 
   env.watchSelection(function (text) {
+    // Word reports selection events that change nothing; redrawing for them would replay the entrance animations.
+    const changed = text !== lastSelectionText
+    lastSelectionText = text
     selection = text.replace(/\s/g, '') === '' ? undefined : { count: text.length, text: text }
-    if (!restoring && view === 'main' && (current.phase === 'idle' || current.phase === 'checking')) render()
+    if (!restoring && view === 'main' && !isWaiting(current) && changed) render()
   })
 
   render()

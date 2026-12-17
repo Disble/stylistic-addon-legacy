@@ -17,7 +17,7 @@ import {
 import type { Filter } from '../domain/results'
 import { renderCard } from './card'
 import type { CardHandlers } from './card'
-import { button, el, setClass, spinner } from './dom'
+import { button, el, spinner } from './dom'
 import { icon } from './icons'
 
 export interface ResultsModel {
@@ -29,6 +29,8 @@ export interface ResultsModel {
   feedbackOpen: { [id: string]: boolean }
   feedbackComments: { [id: string]: string }
   strip?: { id: number; markedCount: number; profile: string | undefined; folding: boolean }
+  /** The strip's entrance already ran in an earlier draw: show it still instead of fading it in again. */
+  stripPlayed?: boolean
   /** Word has been busy with resolutions for a while. */
   wordSlow: boolean
   trackedNotice: string
@@ -39,9 +41,9 @@ export interface ResultsHandlers extends CardHandlers {
   onDiscardAll(): void
 }
 
-export function renderStrip(strip: NonNullable<ResultsModel['strip']>): HTMLElement {
+export function renderStrip(strip: NonNullable<ResultsModel['strip']>, played?: boolean): HTMLElement {
   const copy = stripCopy(strip.markedCount, strip.profile)
-  const node = el('div', 'strip' + (strip.folding ? ' strip-folding' : ''))
+  const node = el('div', 'strip' + (strip.folding ? ' strip-folding' : played ? ' strip-still' : ''))
   node.appendChild(icon('checkCircle', 20))
   const text = el('div', 'strip-text')
   text.appendChild(el('div', 'strip-title', copy.title))
@@ -50,7 +52,7 @@ export function renderStrip(strip: NonNullable<ResultsModel['strip']>): HTMLElem
   return node
 }
 
-/** The chips bar; `pin` keeps it at the top of the scrolling body, which `position: sticky` would do in a newer engine. */
+/** The chips bar, which the main add-in makes sticky; here it sits outside the scrolling list instead. */
 export function renderChips(model: ResultsModel, onFilter: (filter: Filter) => void): HTMLElement {
   const items = model.state.items
   const counts = countBuckets(items, model.resolving)
@@ -71,17 +73,18 @@ export function renderChips(model: ResultsModel, onFilter: (filter: Filter) => v
   return bar
 }
 
+/**
+ * The chips bar is pinned by structure (Trident has no position: sticky): it is the first child of `.results`, above
+ * `.results-scroll`, the only element that scrolls.
+ */
 export function renderResults(model: ResultsModel, handlers: ResultsHandlers): HTMLElement {
-  const root = el('div', 'results')
+  const frame = el('div', 'results')
   const items = model.state.items
-  if (model.strip) root.appendChild(renderStrip(model.strip))
+  if (items.length > 0) frame.appendChild(renderChips(model, handlers.onFilter))
+  const root = el('div', 'results-scroll')
+  frame.appendChild(root)
+  if (model.strip) root.appendChild(renderStrip(model.strip, model.stripPlayed))
   if (model.state.tracked) root.appendChild(el('div', 'statusbar', model.trackedNotice))
-
-  if (items.length > 0) {
-    const slot = el('div', 'chips-slot')
-    slot.appendChild(renderChips(model, handlers.onFilter))
-    root.appendChild(slot)
-  }
   if (model.wordSlow) {
     const slow = el('div', 'queue-note')
     slow.appendChild(spinner(true))
@@ -94,7 +97,7 @@ export function renderResults(model: ResultsModel, handlers: ResultsHandlers): H
   const shown = filterItems(items, filter, model.resolving)
   if (shown.length === 0) {
     root.appendChild(el('p', 'empty-text', items.length > 0 ? NO_RESULTS_IN_FILTER_MESSAGE : NO_RESULTS_MESSAGE))
-    return root
+    return frame
   }
   for (let g = 0; g < GROUP_ORDER.length; g++) {
     const group = GROUP_ORDER[g] as (typeof GROUP_ORDER)[number]
@@ -128,21 +131,5 @@ export function renderResults(model: ResultsModel, handlers: ResultsHandlers): H
     }
     root.appendChild(list)
   }
-  return root
-}
-
-/**
- * Holds the chips bar at the top of the scrolling body while its slot has scrolled out of view. Run after every
- * render and on every scroll.
- */
-export function pinChips(body: HTMLElement): void {
-  const slot = body.querySelector('.chips-slot') as HTMLElement | null
-  if (!slot) return
-  const bar = slot.firstChild as HTMLElement | null
-  if (!bar) return
-  const slotTop = slot.offsetTop
-  const pinned = body.scrollTop > slotTop
-  setClass(bar, 'chips-pinned', pinned)
-  bar.style.top = pinned ? body.scrollTop - slotTop + 'px' : ''
-  slot.style.height = pinned ? bar.offsetHeight + 'px' : ''
+  return frame
 }
