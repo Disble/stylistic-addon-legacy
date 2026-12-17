@@ -293,3 +293,7 @@ Delivery: `ask-on-risk`. Test runner: `bun run test` (vitest); end to end in the
   rule added (.memory-text). fallow zone `kit` imports nothing. In Word 16.0.9126 with the kit build: a real
   analysis returned 6 suggestions (E:/vm/shots/ui12.png), clicking a card selects its text in the document
   and settings draws as before (E:/vm/shots/kit-sheet.png).
+- L28 (2026-12-16, evidence) Released 0.1.1 stable (tag v0.1.1 on main, Release run 49962159771); hub catalog PR
+  #104 merged, the published catalog lists stable 0.1.1 and all 8 entries verify. The test hub in the Word
+  2016 machine updated to 0.1.1 by itself after a restart, and a real analysis with that published build
+  returned 5 suggestions (E:/vm/shots/hub011.png, E:/vm/shots/ui15.png).
